@@ -1,0 +1,457 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum TeamMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+enum IntegrationType {
+  SLACK
+  GMAIL
+  OUTLOOK
+  GOOGLE_DRIVE
+  ONEDRIVE
+  NOTION
+  LINEAR
+  GITHUB
+  JIRA
+  CONFLUENCE
+}
+
+enum SyncStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  PAUSED
+}
+
+enum MemoryType {
+  MESSAGE
+  EMAIL
+  DOCUMENT
+  FILE
+  TASK
+  EVENT
+  NOTE
+  MEETING
+  DECISION
+  CONTACT
+}
+
+enum ReminderType {
+  FOLLOW_UP
+  DEADLINE
+  MEETING
+  TASK
+  CUSTOM
+}
+
+enum ReminderStatus {
+  PENDING
+  SNOOZED
+  COMPLETED
+  DISMISSED
+}
+
+enum AuditAction {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+  EXPORT
+  SHARE
+  ENCRYPT
+  DECRYPT
+  LOGIN
+  LOGOUT
+  INTEGRATION_CONNECT
+  INTEGRATION_DISCONNECT
+  INTEGRATION_SYNC
+  TEAM_INVITE
+  TEAM_JOIN
+  TEAM_LEAVE
+  ROLE_CHANGE
+  SETTINGS_CHANGE
+  BILLING_CHANGE
+  EXPORT_DATA
+  DELETE_ACCOUNT
+}
+
+model Team {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  description     String?
+  logoUrl         String?
+  ownerId         String
+  plan            String   @default("free")
+  stripeCustomerId String?
+  stripeSubscriptionId String?
+  stripePriceId   String?
+  stripeCurrentPeriodEnd DateTime?
+  settings        Json     @default("{}")
+  encryptionKey   String?  @db.Text
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  members         TeamMember[]
+  memories        Memory[]
+  integrations    Integration[]
+  reminders       Reminder[]
+  knowledgeGraph  KnowledgeGraph?
+  auditLogs       AuditLog[]
+  billingEvents   BillingEvent[]
+  invitations     Invitation[]
+
+  @@index([ownerId])
+  @@index([slug])
+  @@index([stripeCustomerId])
+  @@index([deletedAt])
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  emailVerified DateTime?
+  name          String?
+  avatarUrl     String?
+  passwordHash  String?
+  role          UserRole @default(MEMBER)
+  locale        String   @default("en")
+  timezone      String   @default("UTC")
+  settings      Json     @default("{}")
+  encryptionKey String? String? String  @db.Text
+  lastActiveAt  DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  ownedTeams        Team[]           @relation("TeamOwner")
+  memberships       TeamMember[]
+  memories          Memory[]         @relation("MemoryAuthor")
+  reminders         Reminder[]       @relation("ReminderUser")
+  knowledgeNodes    KnowledgeNode[]  @relation("KnowledgeNodeAuthor")
+  auditLogs         AuditLog[]
+  sessions          Session[]
+  apiKeys           ApiKey[]
+  invitations       Invitation[]     @relation("InvitationInviter")
+  receivedInvites   Invitation[]     @relation("InvitationInvitee")
+  billingEvents     BillingEvent[]
+
+  @@index([email])
+  @@index([deletedAt])
+}
+
+model TeamMember {
+  id        String           @id @default(cuid())
+  userId    String
+  teamId    String
+  role      TeamMemberRole   @default(MEMBER)
+  joinedAt  DateTime         @default(now())
+  invitedBy String?
+  settings  Json             @default("{}")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([userId])
+  @@index([teamId])
+  @@index([role])
+}
+
+model Invitation {
+  id        String   @id @default(cuid())
+  email     String
+  teamId    String
+  role      TeamMemberRole @default(MEMBER)
+  token     String   @unique
+  inviterId String
+  status    String   @default("pending")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  acceptedAt DateTime?
+
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  inviter   User     @relation("InvitationInviter", fields: [inviterId], references: [id])
+  invitee   User?    @relation("InvitationInvitee", fields: [email], references: [email])
+
+  @@index([email])
+  @@index([teamId])
+  @@index([token])
+  @@index([status])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@index([expiresAt])
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  userId    String
+  teamId    String
+  name      String
+  keyHash   String
+  prefix    String
+  lastUsed  DateTime?
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([teamId])
+  @@index([keyHash])
+}
+
+model Integration {
+  id          String         @id @default(cuid())
+  teamId      String
+  type        IntegrationType
+  name        String
+  config      Json           @default("{}")
+  credentials Json           @default("{}")
+  status      String         @default("connected")
+  lastSyncAt  DateTime?
+  syncCursor  String?
+  errorMessage String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  syncJobs    SyncJob[]
+
+  @@unique([teamId, type, name])
+  @@index([teamId])
+  @@index([type])
+  @@index([status])
+}
+
+model SyncJob {
+  id            String      @id @default(cuid())
+  integrationId String
+  teamId        String
+  status        SyncStatus  @default(PENDING)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  itemsProcessed Int        @default(0)
+  itemsTotal    Int?
+  errorMessage  String?
+  metadata      Json        @default("{}")
+
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  team          Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([integrationId])
+  @@index([teamId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model Memory {
+  id            String      @id @default(cuid())
+  teamId        String
+  authorId      String
+  type          MemoryType
+  sourceId      String?
+  sourceType    String?
+  title         String?
+  content       String      @db.Text
+  summary       String?     @db.Text
+  embedding     Unsupported("vector(1536)")?
+  metadata      Json        @default("{}")
+  tags          String[]
+  entities      Json        @default("[]")
+  relations     Json        @default("[]")
+  isEncrypted   Boolean     @default(false)
+  encryptionKey String?     @db.Text
+  visibility    String      @default("team")
+  sharedWith    String[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  sourceCreatedAt DateTime?
+
+  team          Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  author        User        @relation("MemoryAuthor", fields: [authorId], references: [id])
+  reminders     Reminder[]
+  knowledgeNodes KnowledgeNode[]
+
+  @@index([teamId])
+  @@index([authorId])
+  @@index([type])
+  @@index([sourceId])
+  @@index([tags])
+  @@index([createdAt])
+  @@index([deletedAt])
+  @@index([visibility])
+  @@fulltextsearch("content")
+}
+
+model Reminder {
+  id          String         @id @default(cuid())
+  teamId      String
+  userId      String
+  memoryId    String?
+  type        ReminderType
+  title       String
+  description String?        @db.Text
+  dueAt       DateTime
+  snoozedUntil DateTime?
+  status      ReminderStatus @default(PENDING)
+  metadata    Json           @default("{}")
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  completedAt DateTime?
+  dismissedAt DateTime?
+
+  team        Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User           @relation("ReminderUser", fields: [userId], references: [id], onDelete: Cascade)
+  memory      Memory?        @relation(fields: [memoryId], references: [id], onDelete: SetNull)
+
+  @@index([teamId])
+  @@index([userId])
+  @@index([memoryId])
+  @@index([status])
+  @@index([dueAt])
+  @@index([snoozedUntil])
+}
+
+model KnowledgeGraph {
+  id        String   @id @default(cuid())
+  teamId    String   @unique
+  name      String   @default("Team Knowledge Graph")
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  nodes     KnowledgeNode[]
+  edges     KnowledgeEdge[]
+
+  @@index([teamId])
+}
+
+model KnowledgeNode {
+  id          String   @id @default(cuid())
+  graphId     String
+  authorId    String
+  type        String
+  label       String
+  properties  Json     @default("{}")
+  embedding   Unsupported("vector(1536)")?
+  position    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  graph       KnowledgeGraph @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  author      User           @relation("KnowledgeNodeAuthor", fields: [authorId], references: [id])
+  memories    Memory[]
+  sourceEdges KnowledgeEdge[] @relation("KnowledgeEdgeSource")
+  targetEdges KnowledgeEdge[] @relation("KnowledgeEdgeTarget")
+
+  @@index([graphId])
+  @@index([authorId])
+  @@index([type])
+  @@index([label])
+}
+
+model KnowledgeEdge {
+  id          String   @id @default(cuid())
+  graphId     String
+  sourceId    String
+  targetId    String
+  type        String
+  properties  Json     @default("{}")
+  weight      Float    @default(1.0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  graph       KnowledgeGraph @relation(fields: [graphId], references: [id], onDelete: Cascade)
+  source      KnowledgeNode  @relation("KnowledgeEdgeSource", fields: [sourceId], references: [id], onDelete: Cascade)
+  target      KnowledgeNode  @relation("KnowledgeEdgeTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@index([graphId])
+  @@index([sourceId])
+  @@index([targetId])
+  @@index([type])
+  @@unique([sourceId, targetId, type])
+}
+
+model AuditLog {
+  id          String       @id @default(cuid())
+  teamId      String
+  userId      String
+  action      AuditAction
+  resourceType String
+  resourceId  String
+  oldData     Json?
+  newData     Json?
+  ipAddress   String?
+  userAgent   String?
+  metadata    Json         @default("{}")
+  createdAt   DateTime     @default(now())
+
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([userId])
+  @@index([action])
+  @@index([resourceType, resourceId])
+  @@index([createdAt])
+}
+
+model BillingEvent {
+  id              String   @id @default(cuid())
+  teamId          String
+  userId          String?
+  stripeEventId   String   @unique
+  type            String
+  status          String
+  amount          Int?
+  currency        String?
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now())
+
+  team            Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([teamId])
+  @@index([stripeEventId])
+  @@index([type])
+  @@index([createdAt])
+}

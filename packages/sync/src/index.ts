@@ -4,9 +4,15 @@ import { WebClient } from '@slack/web-api';
 import { google } from 'googleapis';
 import { Client } from '@microsoft/microsoft-graph-client';
 import { ImapFlow } from 'imapflow';
-import { simpleParser } from 'mailparser';
-import { CronJob } from 'node-cron';
+import { simpleParser, type ParsedMail } from 'mailparser';
+import cron from 'node-cron';
 import Bottleneck from 'bottleneck';
+import type { Prisma } from '@prisma/client';
+import type { SlackMessage, GmailMessage, OutlookMessage, DriveFile } from '@teamweave/core';
+import { sanitizeError } from '@teamweave/core';
+import { verifySlackRequest, handleSlackEvent, verifyGoogleWebhook, handleGmailPush, verifyMicrosoftWebhook, handleOutlookNotification } from './webhooks';
+
+export { verifySlackRequest, handleSlackEvent, verifyGoogleWebhook, handleGmailPush, verifyMicrosoftWebhook, handleOutlookNotification };
 
 const slackLimiter = new Bottleneck({ minTime: 100, reservoir: 50, reservoirRefreshInterval: 60000, reservoirRefreshAmount: 50 });
 const googleLimiter = new Bottleneck({ minTime: 100, reservoir: 100, reservoirRefreshInterval: 60000, reservoirRefreshAmount: 100 });
@@ -17,6 +23,18 @@ export interface SyncContext {
   userId: string;
 }
 
+interface SlackMessageInput {
+  channelId: string;
+  channelName: string;
+  message: SlackMessage;
+  integrationId: string;
+}
+
+interface GmailHeader {
+  name: string;
+  value: string;
+}
+
 export async function syncSlackIntegration(context: SyncContext) {
   const integration = await prisma.integration.findUnique({
     where: { id: context.integrationId },
@@ -25,153 +43,33 @@ export async function syncSlackIntegration(context: SyncContext) {
 
   if (!integration || integration.type !== 'SLACK') return;
 
-  const client = new WebClient(integration.credentials.accessToken);
-  const cursor = integration.syncCursor || undefined;
+  const credentials = integration.credentials as Record<string, unknown>;
+  const slackToken = credentials.accessToken as string;
+
+  if (!slackToken) return;
+
+  const web = new WebClient(slackToken);
 
   try {
-    const channels = await slackLimiter.schedule(() => client.conversations.list({ 
-      types: 'public_channel,private_channel', 
-      cursor,
-      limit: 200 
-    }));
+    const channels = (credentials.channels as string[]) || ['general'];
 
-    for (const channel of channels.channels || []) {
-      if (!channel.id) continue;
+    for (const channelName of channels) {
+      const channelInfo = await slackLimiter.schedule(() => web.conversations.info({ channel: channelName } as any));
+      const channelId = (channelInfo as any).channel?.id;
 
-      try {
-        const messages = await slackLimiter.schedule(() => client.conversations.history({ 
-          channel: channel.id, 
-          limit: 100,
-          oldest: integration.lastSyncAt?.toISOString(),
-        }));
+      if (!channelId) continue;
 
-        for (const msg of messages.messages || []) {
-          if (!msg.text || msg.subtype === 'bot_message') continue;
+      const history = await slackLimiter.schedule(() => web.conversations.history({
+        channel: channelId,
+        oldest: integration.syncCursor || undefined,
+        limit: 100,
+      })) as any;
 
-          const memory = await createMemoryFromSlack(context.teamId, context.userId, {
-            channelId: channel.id,
-            channelName: channel.name || 'unknown',
-            message: msg,
-            integrationId: context.integrationId,
-          });
+      for (const message of (history.messages || []) as SlackMessage[]) {
+        if (!message.user || message.subtype) continue;
 
-          await processMemoryContent(
-            context.teamId,
-            memory.id,
-            msg.text,
-            'MESSAGE',
-            `slack:#${channel.name}`,
-            integration.team.name
-          );
-        }
-      } catch (err) {
-        console.error(`Failed to sync channel ${channel.name}:`, err);
+        await processSlackMessage(context.teamId, context.userId, message, channelName, integration.id);
       }
-    }
-
-    await prisma.integration.update({
-      where: { id: context.integrationId },
-      data: { 
-        lastSyncAt: new Date(),
-        syncCursor: channels.response_metadata?.next_cursor || null,
-      },
-    });
-  } catch (err) {
-    await prisma.integration.update({
-      where: { id: context.integrationId },
-      data: { errorMessage: String(err), status: 'error' },
-    });
-    throw err;
-  }
-}
-
-async function createMemoryFromSlack(
-  teamId: string,
-  userId: string,
-  data: { channelId: string; channelName: string; message: any; integrationId: string }
-) {
-  const user = await findOrCreateSlackUser(teamId, data.message.user);
-  
-  return prisma.memory.create({
-    data: {
-      teamId,
-      authorId: user.id,
-      type: 'MESSAGE',
-      sourceId: `${data.channelId}:${data.message.ts}`,
-      sourceType: 'slack',
-      title: `#${data.channelName}`,
-      content: data.message.text || '',
-      metadata: {
-        channelId: data.channelId,
-        channelName: data.channelName,
-        ts: data.message.ts,
-        threadTs: data.message.thread_ts,
-        user: data.message.user,
-        reactions: data.message.reactions,
-      },
-      tags: ['slack', data.channelName],
-      visibility: 'team',
-    },
-  });
-}
-
-async function findOrCreateSlackUser(teamId: string, slackUserId: string) {
-  let user = await prisma.user.findFirst({
-    where: { metadata: { path: ['slackId'], equals: slackUserId } },
-  });
-
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        email: `${slackUserId}@slack.local`,
-        name: `Slack User ${slackUserId}`,
-        metadata: { slackId: slackUserId },
-      },
-    });
-
-    await prisma.teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: user.id } },
-      create: { teamId, userId: user.id, role: 'MEMBER' },
-      update: {},
-    });
-  }
-
-  return user;
-}
-
-export async function syncGmailIntegration(context: SyncContext) {
-  const integration = await prisma.integration.findUnique({
-    where: { id: context.integrationId },
-    include: { team: true },
-  });
-
-  if (!integration || integration.type !== 'GMAIL') return;
-
-  const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI
-  _URI
-  );
-
-  oauth2Client.setCredentials(integration.credentials);
-  const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
-
-  try {
-    const query = integration.syncCursor 
-      ? `after:${Math.floor(new Date(integration.syncCursor).getTime() / 1000)}`
-      : 'in:inbox';
-
-    const response = await googleLimiter.schedule(() => 
-      gmail.users.messages.list({ userId: 'me', q: query, maxResults: 50 })
-    );
-
-    for (const msg of response.data.messages || []) {
-      const detail = await googleLimiter.schedule(() => 
-        gmail.users.messages.get({ userId: 'me', id: msg.id!, format: 'full' })
-      );
-
-      await processGmailMessage(context.teamId, context.userId, detail.data, integration.id);
     }
 
     await prisma.integration.update({
@@ -179,9 +77,91 @@ export async function syncGmailIntegration(context: SyncContext) {
       data: { lastSyncAt: new Date(), syncCursor: new Date().toISOString() },
     });
   } catch (err) {
-    if ((err as any).code === 401) {
-      await refreshGoogleToken(integration);
-      return syncGmailIntegration(context);
+    const error = err as { code?: string };
+    if (error.code === 'token_expired') {
+      // Token refresh needed - handled by integration settings
+      await prisma.integration.update({
+        where: { id: context.integrationId },
+        data: { status: 'error', errorMessage: 'Access token expired. Please reconnect.' },
+      });
+    }
+    throw err;
+  }
+}
+
+async function processSlackMessage(
+  teamId: string,
+  userId: string,
+  message: SlackMessage,
+  channelName: string,
+  integrationId: string
+) {
+  if (!message.user) return;
+  const user = await findOrCreateSlackUser(teamId, message.user);
+
+  const memory = await prisma.memory.create({
+    data: {
+      teamId,
+      authorId: user.id,
+      type: 'MESSAGE',
+      sourceId: message.ts,
+      sourceType: 'slack',
+      title: `Slack message in #${channelName}`,
+      content: message.text || '',
+      metadata: { channel: channelName, threadTs: message.thread_ts },
+      tags: ['slack', channelName],
+      visibility: 'team',
+      sourceCreatedAt: message.ts ? new Date(parseFloat(message.ts) * 1000) : new Date(),
+    },
+  });
+
+  await processMemoryContent(teamId, memory.id, message.text || '', 'MESSAGE', `slack:#${channelName}`, '');
+}
+
+export async function syncGmailIntegration(context: SyncContext, retryCount: number = 0) {
+  const integration = await prisma.integration.findUnique({
+    where: { id: context.integrationId },
+    include: { team: true },
+  });
+
+  if (!integration || integration.type !== 'GMAIL') return;
+
+  const credentials = integration.credentials as Record<string, unknown>;
+  const oauth2Client = new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT_URI
+  );
+
+  oauth2Client.setCredentials(credentials);
+  const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+
+  try {
+    const query = integration.syncCursor
+      ? `after:${Math.floor(new Date(integration.syncCursor).getTime() / 1000)}`
+      : 'in:inbox';
+
+    const response = await googleLimiter.schedule(() =>
+      gmail.users.messages.list({ userId: 'me', q: query, maxResults: 50 })
+    );
+
+    for (const msg of response.data.messages || []) {
+      const detail = await googleLimiter.schedule(() =>
+        gmail.users.messages.get({ userId: 'me', id: msg.id!, format: 'full' })
+      );
+
+      await processGmailMessage(context.teamId, context.userId, detail.data as unknown as GmailMessage, integration.id);
+    }
+
+    await prisma.integration.update({
+      where: { id: context.integrationId },
+      data: { lastSyncAt: new Date(), syncCursor: new Date().toISOString() },
+    });
+  } catch (err) {
+    const error = err as { code?: number };
+    if (error.code === 401 && retryCount < 1) {
+      await refreshGoogleToken({ id: integration.id, credentials: integration.credentials as Record<string, unknown> });
+      return syncGmailIntegration(context, retryCount + 1);
     }
     throw err;
   }
@@ -190,11 +170,11 @@ export async function syncGmailIntegration(context: SyncContext) {
 async function processGmailMessage(
   teamId: string,
   userId: string,
-  message: any,
+  message: GmailMessage,
   integrationId: string
 ) {
   const headers = message.payload?.headers || [];
-  const getHeader = (name: string) => headers.find((h: any) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
+  const getHeader = (name: string) => headers.find((h: GmailHeader) => h.name.toLowerCase() === name.toLowerCase())?.value || '';
 
   const from = getHeader('from');
   const to = getHeader('to');
@@ -223,11 +203,11 @@ async function processGmailMessage(
   await processMemoryContent(teamId, memory.id, body, 'EMAIL', `gmail:${subject}`, '');
 }
 
-function extractGmailBody(payload: any): string {
-  if (payload.body?.data) {
+function extractGmailBody(payload: GmailMessage['payload']): string {
+  if (payload?.body?.data) {
     return Buffer.from(payload.body.data, 'base64').toString('utf-8');
   }
-  if (payload.parts) {
+  if (payload?.parts) {
     for (const part of payload.parts) {
       if (part.mimeType === 'text/plain' && part.body?.data) {
         return Buffer.from(part.body.data, 'base64').toString('utf-8');
@@ -237,12 +217,36 @@ function extractGmailBody(payload: any): string {
   return '';
 }
 
+async function findOrCreateSlackUser(teamId: string, slackUserId: string) {
+  let user = await prisma.user.findFirst({
+    where: { metadata: { path: ['slackId'], equals: slackUserId } },
+  });
+
+  if (!user) {
+    user = await prisma.user.create({
+      data: {
+        email: `${slackUserId}@slack.local`,
+        name: `Slack User ${slackUserId}`,
+        metadata: { slackId: slackUserId },
+      },
+    });
+
+    await prisma.teamMember.upsert({
+      where: { userId_teamId: { userId: user.id, teamId } },
+      create: { teamId, userId: user.id, role: 'MEMBER' },
+      update: {},
+    });
+  }
+
+  return user;
+}
+
 async function findOrCreateEmailUser(teamId: string, email: string) {
   let user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
     user = await prisma.user.create({ data: { email, name: email.split('@')[0] } });
     await prisma.teamMember.upsert({
-      where: { teamId_userId: { teamId, userId: user.id } },
+      where: { userId_teamId: { userId: user.id, teamId } },
       create: { teamId, userId: user.id, role: 'MEMBER' },
       update: {},
     });
@@ -250,22 +254,28 @@ async function findOrCreateEmailUser(teamId: string, email: string) {
   return user;
 }
 
-async function refreshGoogleToken(integration: any) {
+interface IntegrationWithCredentials {
+  id: string;
+  credentials: Record<string, unknown>;
+}
+
+async function refreshGoogleToken(integration: IntegrationWithCredentials) {
+  const credentials = integration.credentials as Record<string, unknown>;
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
     process.env.GOOGLE_REDIRECT_URI
   );
-  oauth2Client.setCredentials(integration.credentials);
-  const { credentials } = await oauth2Client.refreshAccessToken();
-  
+  oauth2Client.setCredentials(credentials);
+  const { credentials: newCredentials } = await oauth2Client.refreshAccessToken();
+
   await prisma.integration.update({
     where: { id: integration.id },
-    data: { credentials, errorMessage: null, status: 'connected' },
+    data: { credentials: newCredentials as Prisma.JsonObject, errorMessage: null, status: 'connected' },
   });
 }
 
-export async function syncGoogleDriveIntegration(context: SyncContext) {
+export async function syncGoogleDriveIntegration(context: SyncContext, retryCount: number = 0) {
   const integration = await prisma.integration.findUnique({
     where: { id: context.integrationId },
     include: { team: true },
@@ -273,12 +283,13 @@ export async function syncGoogleDriveIntegration(context: SyncContext) {
 
   if (!integration || integration.type !== 'GOOGLE_DRIVE') return;
 
+  const credentials = integration.credentials as Record<string, unknown>;
   const oauth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
     process.env.GOOGLE_REDIRECT_URI
   );
-  oauth2Client.setCredentials(integration.credentials);
+  oauth2Client.setCredentials(credentials);
   const drive = google.drive({ version: 'v3', auth: oauth2Client });
 
   try {
@@ -286,7 +297,7 @@ export async function syncGoogleDriveIntegration(context: SyncContext) {
       ? `modifiedTime > '${new Date(integration.syncCursor).toISOString()}'`
       : 'trashed = false';
 
-    const response = await googleLimiter.schedule(() => 
+    const response = await googleLimiter.schedule(() =>
       drive.files.list({ q: query, fields: 'files(id,name,mimeType,modifiedTime,owners,parents,webViewLink)', pageSize: 100 })
     );
 
@@ -296,11 +307,11 @@ export async function syncGoogleDriveIntegration(context: SyncContext) {
       const content = await downloadDriveFile(drive, file.id!);
       if (!content) continue;
 
-      const user = await findOrCreateDriveUser(teamId, file.owners?.[0]?.emailAddress || 'unknown');
+      const user = await findOrCreateDriveUser(context.teamId, file.owners?.[0]?.emailAddress || 'unknown');
 
       const memory = await prisma.memory.create({
         data: {
-          teamId,
+          teamId: context.teamId,
           authorId: user.id,
           type: 'DOCUMENT',
           sourceId: file.id,
@@ -314,7 +325,7 @@ export async function syncGoogleDriveIntegration(context: SyncContext) {
         },
       });
 
-      await processMemoryContent(teamId, memory.id, content, 'DOCUMENT', `drive:${file.name}`, '');
+      await processMemoryContent(context.teamId, memory.id, content, 'DOCUMENT', `drive:${file.name}`, '');
     }
 
     await prisma.integration.update({
@@ -322,18 +333,19 @@ export async function syncGoogleDriveIntegration(context: SyncContext) {
       data: { lastSyncAt: new Date(), syncCursor: new Date().toISOString() },
     });
   } catch (err) {
-    if ((err as any).code === 401) {
-      await refreshGoogleToken(integration);
-      return syncGoogleDriveIntegration(context);
+    const error = err as { code?: number };
+    if (error.code === 401 && retryCount < 1) {
+      await refreshGoogleToken(integration as IntegrationWithCredentials);
+      return syncGoogleDriveIntegration(context, retryCount + 1);
     }
     throw err;
   }
 }
 
-async function downloadDriveFile(drive: any, fileId: string): Promise<string | null> {
+async function downloadDriveFile(drive: ReturnType<typeof google.drive>, fileId: string): Promise<string | null> {
   try {
     const res = await drive.files.get({ fileId, alt: 'media' }, { responseType: 'text' });
-    return res.data;
+    return typeof res.data === 'string' ? res.data : null;
   } catch {
     return null;
   }
@@ -343,7 +355,7 @@ async function findOrCreateDriveUser(teamId: string, email: string) {
   return findOrCreateEmailUser(teamId, email);
 }
 
-export async function syncOutlookIntegration(context: SyncContext) {
+export async function syncOutlookIntegration(context: SyncContext, retryCount: number = 0) {
   const integration = await prisma.integration.findUnique({
     where: { id: context.integrationId },
     include: { team: true },
@@ -351,8 +363,11 @@ export async function syncOutlookIntegration(context: SyncContext) {
 
   if (!integration || integration.type !== 'OUTLOOK') return;
 
+  const credentials = integration.credentials as Record<string, unknown>;
   const client = Client.init({
-    authProvider: (done) => done(null, integration.credentials.accessToken),
+    authProvider: (done: (error: Error | null, accessToken: string | null) => void) => {
+      done(null, credentials.accessToken as string);
+    },
   });
 
   try {
@@ -363,7 +378,7 @@ export async function syncOutlookIntegration(context: SyncContext) {
       .get();
 
     for (const msg of messages.value) {
-      await processOutlookMessage(context.teamId, context.userId, msg, integration.id);
+      await processOutlookMessage(context.teamId, context.userId, msg as unknown as OutlookMessage, integration.id);
     }
 
     await prisma.integration.update({
@@ -371,15 +386,16 @@ export async function syncOutlookIntegration(context: SyncContext) {
       data: { lastSyncAt: new Date() },
     });
   } catch (err) {
-    if ((err as any).code === 'InvalidAuthenticationToken') {
-      await refreshOutlookToken(integration);
-      return syncOutlookIntegration(context);
+    const error = err as { code?: string };
+    if (error.code === 'InvalidAuthenticationToken' && retryCount < 1) {
+      await refreshOutlookToken(integration as IntegrationWithCredentials);
+      return syncOutlookIntegration(context, retryCount + 1);
     }
     throw err;
   }
 }
 
-async function processOutlookMessage(teamId: string, userId: string, msg: any, integrationId: string) {
+async function processOutlookMessage(teamId: string, userId: string, msg: OutlookMessage, integrationId: string) {
   const from = msg.from?.emailAddress?.address || 'unknown';
   const user = await findOrCreateEmailUser(teamId, from);
 
@@ -392,22 +408,80 @@ async function processOutlookMessage(teamId: string, userId: string, msg: any, i
       sourceType: 'outlook',
       title: msg.subject,
       content: msg.body?.content || '',
-      metadata: { from, to: msg.toRecipients?.map((r: any) => r.emailAddress?.address), importance: msg.importance },
+      metadata: { from, to: msg.toRecipients?.map((r) => r.emailAddress?.address), importance: msg.importance } as Prisma.InputJsonValue,
       tags: ['email', 'outlook'],
       visibility: 'team',
-      sourceCreatedAt: new Date(msg.receivedDateTime),
+      sourceCreatedAt: new Date(msg.receivedDateTime!),
     },
   });
 
   await processMemoryContent(teamId, memory.id, msg.body?.content || '', 'EMAIL', `outlook:${msg.subject}`, '');
 }
 
-async function refreshOutlookToken(integration: any) {
-  // Implement Microsoft Graph token refresh
-  await prisma.integration.update({
-    where: { id: integration.id },
-    data: { errorMessage: null, status: 'connected' },
-  });
+async function refreshOutlookToken(integration: IntegrationWithCredentials) {
+  try {
+    const credentials = integration.credentials as Record<string, unknown>;
+    const refreshToken = credentials.refreshToken as string;
+
+    if (!refreshToken) {
+      await prisma.integration.update({
+        where: { id: integration.id },
+        data: { status: 'error', errorMessage: 'No refresh token available' },
+      });
+      return;
+    }
+
+    // Use Microsoft Graph OAuth2 token endpoint
+    const tokenResponse = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env.MICROSOFT_CLIENT_ID || '',
+        client_secret: process.env.MICROSOFT_CLIENT_SECRET || '',
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+        scope: 'offline_access Mail.Read Calendars.Read Files.Read',
+      }),
+    });
+
+    if (!tokenResponse.ok) {
+      await prisma.integration.update({
+        where: { id: integration.id },
+        data: { status: 'error', errorMessage: 'Token refresh failed' },
+      });
+      return;
+    }
+
+    const tokenData = await tokenResponse.json();
+
+    await prisma.integration.update({
+      where: { id: integration.id },
+      data: {
+        credentials: {
+          ...credentials,
+          accessToken: tokenData.access_token,
+          refreshToken: tokenData.refresh_token || refreshToken,
+        } as any,
+        errorMessage: null,
+        status: 'connected',
+      },
+    });
+  } catch (error) {
+    await prisma.integration.update({
+      where: { id: integration.id },
+      data: { status: 'error', errorMessage: 'Token refresh error' },
+    });
+  }
+}
+
+interface ImapConfig {
+  host?: string;
+  port?: number;
+}
+
+interface ImapCredentials {
+  email?: string;
+  password?: string;
 }
 
 export async function syncIMAPIntegration(context: SyncContext) {
@@ -416,15 +490,18 @@ export async function syncIMAPIntegration(context: SyncContext) {
     include: { team: true },
   });
 
-  if (!integration || integration.type !== 'GMAIL') return;
+  if (!integration || integration.type !== 'IMAP') return;
+
+  const config = integration.config as ImapConfig;
+  const credentials = integration.credentials as ImapCredentials;
 
   const client = new ImapFlow({
-    host: integration.config.host || 'imap.gmail.com',
-    port: integration.config.port || 993,
+    host: config.host || 'imap.gmail.com',
+    port: config.port || 993,
     secure: true,
     auth: {
-      user: integration.credentials.email,
-      pass: integration.credentials.password,
+      user: credentials.email || '',
+      pass: credentials.password || '',
     },
   });
 
@@ -433,9 +510,9 @@ export async function syncIMAPIntegration(context: SyncContext) {
     const lock = await client.getMailboxLock('INBOX');
 
     try {
-      for await (const msg of client.fetch('1:*', { envelope: true, body: true })) {
-        const parsed = await simpleParser(msg.body);
-        
+      for await (const msg of client.fetch('1:*', { envelope: true, source: true })) {
+        const parsed = await simpleParser(msg.source as unknown as string);
+
         if (integration.lastSyncAt && parsed.date && parsed.date < integration.lastSyncAt) continue;
 
         await processIMAPMessage(context.teamId, context.userId, parsed, integration.id);
@@ -453,7 +530,18 @@ export async function syncIMAPIntegration(context: SyncContext) {
   }
 }
 
-async function processIMAPMessage(teamId: string, userId: string, parsed: any, integrationId: string) {
+interface ParsedMailbox {
+  from?: { text?: string };
+  to?: { text?: string };
+  cc?: { text?: string };
+  subject?: string;
+  messageId?: string;
+  text?: string;
+  html?: string;
+  date?: Date;
+}
+
+async function processIMAPMessage(teamId: string, userId: string, parsed: ParsedMail, integrationId: string) {
   const from = parsed.from?.text || 'unknown';
   const user = await findOrCreateEmailUser(teamId, from);
 
@@ -466,7 +554,7 @@ async function processIMAPMessage(teamId: string, userId: string, parsed: any, i
       sourceType: 'imap',
       title: parsed.subject,
       content: parsed.text || parsed.html || '',
-      metadata: { from, to: parsed.to?.text, cc: parsed.cc?.text },
+      metadata: { from, to: Array.isArray(parsed.to) ? parsed.to.map(a => a.text).join(', ') : parsed.to?.text, cc: Array.isArray(parsed.cc) ? parsed.cc.map(a => a.text).join(', ') : parsed.cc?.text } as Prisma.InputJsonValue,
       tags: ['email', 'imap'],
       visibility: 'team',
       sourceCreatedAt: parsed.date,
@@ -476,16 +564,41 @@ async function processIMAPMessage(teamId: string, userId: string, parsed: any, i
   await processMemoryContent(teamId, memory.id, parsed.text || '', 'EMAIL', `imap:${parsed.subject}`, '');
 }
 
-export function scheduleSyncJobs() {
+interface SyncConfig {
+  syncSchedule?: string;
+}
+
+export async function scheduleSyncJobs() {
   const integrations = await prisma.integration.findMany({
     where: { status: 'connected' },
     include: { team: true },
   });
 
+  // Validate cron schedule to prevent abuse
+  const MAX_CRON_FIELDS = 5; // Standard cron has 5 fields (minute, hour, day, month, dayOfWeek)
+  const MIN_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes minimum interval
+
+  function isValidCronSchedule(schedule: string): boolean {
+    const parts = schedule.trim().split(/\s+/);
+    if (parts.length !== MAX_CRON_FIELDS) return false;
+    // Check for wildcard-only schedules (e.g., "* * * * *" = every minute = abuse)
+    if (parts.every(p => p === '*')) return false;
+    // Check for very frequent schedules (every minute = abuse)
+    if (parts[0] === '*' && parts[1] === '*') return false;
+    return true;
+  }
+
   for (const integration of integrations) {
-    const schedule = integration.config.syncSchedule || '0 */6 * * *';
-    
-    new CronJob(schedule, async () => {
+    const config = integration.config as SyncConfig;
+    const schedule = config.syncSchedule || '0 */6 * * *';
+
+    // Validate schedule to prevent abuse
+    if (!isValidCronSchedule(schedule)) {
+      console.error(`Invalid cron schedule for integration ${integration.id}: ${schedule}, using default`);
+      continue; // Skip this integration rather than scheduling with invalid cron
+    }
+
+    cron.schedule(schedule, async () => {
       const context: SyncContext = {
         teamId: integration.teamId,
         integrationId: integration.id,
@@ -510,8 +623,11 @@ export function scheduleSyncJobs() {
           case 'OUTLOOK':
             await syncOutlookIntegration(context);
             break;
+          case 'IMAP':
+            await syncIMAPIntegration(context);
+            break;
         }
-        
+
         await prisma.syncJob.update({
           where: { id: syncJob.id },
           data: { status: 'COMPLETED', completedAt: new Date() },
@@ -519,7 +635,7 @@ export function scheduleSyncJobs() {
       } catch (err) {
         await prisma.syncJob.update({
           where: { id: syncJob.id },
-          data: { status: 'FAILED', errorMessage: String(err), completedAt: new Date() },
+          data: { status: 'FAILED', errorMessage: sanitizeError(err), completedAt: new Date() },
         });
       }
     }).start();

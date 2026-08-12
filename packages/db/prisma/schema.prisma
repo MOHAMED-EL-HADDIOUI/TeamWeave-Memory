@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
@@ -33,6 +34,7 @@ enum IntegrationType {
   GITHUB
   JIRA
   CONFLUENCE
+  IMAP
 }
 
 enum SyncStatus {
@@ -113,6 +115,7 @@ model Team {
   updatedAt       DateTime @updatedAt
   deletedAt       DateTime?
 
+  owner           User             @relation("TeamOwner", fields: [ownerId], references: [id])
   members         TeamMember[]
   memories        Memory[]
   integrations    Integration[]
@@ -121,6 +124,8 @@ model Team {
   auditLogs       AuditLog[]
   billingEvents   BillingEvent[]
   invitations     Invitation[]
+  apiKeys         ApiKey[]
+  syncJobs        SyncJob[]
 
   @@index([ownerId])
   @@index([slug])
@@ -139,7 +144,8 @@ model User {
   locale        String   @default("en")
   timezone      String   @default("UTC")
   settings      Json     @default("{}")
-  encryptionKey String? String? String  @db.Text
+  metadata      Json     @default("{}")
+  encryptionKey String?  @db.Text
   lastActiveAt  DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -318,7 +324,9 @@ model Memory {
   @@index([createdAt])
   @@index([deletedAt])
   @@index([visibility])
-  @@fulltextsearch("content")
+  @@index([teamId, deletedAt, sourceCreatedAt(sort: Desc)])
+  @@index([teamId, type, deletedAt])
+  @@index([teamId, authorId, deletedAt])
 }
 
 model Reminder {
@@ -351,12 +359,13 @@ model Reminder {
 }
 
 model KnowledgeGraph {
-  id        String   @id @default(cuid())
-  teamId    String   @unique
-  name      String   @default("Team Knowledge Graph")
-  settings  Json     @default("{}")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  teamId      String   @unique
+  name        String   @default("Team Knowledge Graph")
+  description String?
+  settings    Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
   nodes     KnowledgeNode[]

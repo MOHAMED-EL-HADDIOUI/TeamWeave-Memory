@@ -9,6 +9,7 @@ export interface VectorSearchResult {
   metadata: Record<string, unknown>;
   sourceCreatedAt: Date | null;
   authorId: string;
+  tags: string[];
 }
 
 export interface VectorSearchOptions {
@@ -97,6 +98,7 @@ export async function vectorSearch(
       m."metadata",
       m."sourceCreatedAt",
       m."authorId",
+      m."tags",
       1 - (m."embedding" <=> $2) as similarity
     FROM "Memory" m
     WHERE ${whereClause}
@@ -106,7 +108,7 @@ export async function vectorSearch(
 
   params.push(limit);
 
-  const results = await prisma.$queryRawUnsafe<VectorSearchResult[]>(query, ...params);
+  const results = await prisma.$queryRawUnsafe(query, ...params) as VectorSearchResult[];
   return results;
 }
 
@@ -141,7 +143,7 @@ export async function hybridSearch(
 
   const whereClause = conditions.join(' AND ');
 
-  const query = `
+  const sqlQuery = `
     SELECT
       m."id",
       m."content",
@@ -150,6 +152,7 @@ export async function hybridSearch(
       m."metadata",
       m."sourceCreatedAt",
       m."authorId",
+      m."tags",
       (${vectorWeight} * (1 - (m."embedding" <=> $${paramIndex}))) +
       (${keywordWeight} * CASE
         WHEN m."content" ILIKE $2 AND m."title" ILIKE $2 THEN 1.0
@@ -165,7 +168,7 @@ export async function hybridSearch(
   params.push(queryEmbedding);
   params.push(limit);
 
-  const results = await prisma.$queryRawUnsafe<VectorSearchResult[]>(query, ...params);
+  const results = await prisma.$queryRawUnsafe(sqlQuery, ...params) as VectorSearchResult[];
   return results;
 }
 
@@ -174,25 +177,28 @@ export async function findSimilarMemories(
   teamId: string,
   limit: number = 10
 ): Promise<VectorSearchResult[]> {
-  const memory = await prisma.memory.findUnique({
-    where: { id: memoryId },
-    select: { embedding: true },
-  });
+  const rows = await prisma.$queryRawUnsafe<{ embedding: string | null }[]>(
+    'SELECT embedding::text FROM "Memory" WHERE id = $1',
+    memoryId
+  );
+  const embedding = rows[0]?.embedding;
+  if (!embedding) return [];
 
-  if (!memory?.embedding) return [];
-
+  const parsed = JSON.parse(embedding) as number[];
   return vectorSearch({
     teamId,
-    queryEmbedding: memory.embedding as number[],
+    queryEmbedding: parsed,
     limit: limit + 1,
     excludeIds: [memoryId],
   });
 }
 
 export async function getMemoryEmbedding(memoryId: string): Promise<number[] | null> {
-  const memory = await prisma.memory.findUnique({
-    where: { id: memoryId },
-    select: { embedding: true },
-  });
-  return memory?.embedding as number[] | null;
+  const rows = await prisma.$queryRawUnsafe<{ embedding: string | null }[]>(
+    'SELECT embedding::text FROM "Memory" WHERE id = $1',
+    memoryId
+  );
+  const embedding = rows[0]?.embedding;
+  if (!embedding) return null;
+  return JSON.parse(embedding) as number[];
 }

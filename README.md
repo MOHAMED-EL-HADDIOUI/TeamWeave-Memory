@@ -1,6 +1,16 @@
+<p align="center">
+  <img src="apps/web/public/logo.svg" alt="TeamWeave Memory Logo" width="120" />
+</p>
+
+<div align="center">
+
 # TeamWeave Memory
 
 AI-powered team knowledge base with semantic search, knowledge graphs, and automated sync from Slack, Email, and Drive.
+
+**[GitHub](https://github.com/MOHAMED-EL-HADDIOUI/TeamWeave-Memory) · [Author](https://www.linkedin.com/in/mohamed-el-haddioui-ba8ba8170/)**
+
+</div>
 
 ## Features
 
@@ -61,7 +71,7 @@ teamweave-memory/
 
 1. **Clone and install**
 ```bash
-git clone https://github.com/teamweave/memory.git
+git clone https://github.com/MOHAMED-EL-HADDIOUI/TeamWeave-Memory.git
 cd teamweave-memory
 npm install
 ```
@@ -225,7 +235,6 @@ MIT License - see LICENSE file for details.
 
 ## Support
 
-- Documentation: https://docs.teamweave.com
-- Issues: https://github.com/teamweave/memory/issues
-- Discord: https://discord.gg/teamweave
-- Email: support@teamweave.com
+- Issues: https://github.com/MOHAMED-EL-HADDIOUI/TeamWeave-Memory/issues
+- GitHub: https://github.com/MOHAMED-EL-HADDIOUI/TeamWeave-Memory
+- LinkedIn: https://www.linkedin.com/in/mohamed-el-haddioui-ba8ba8170/

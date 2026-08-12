@@ -1,9 +1,10 @@
 import Stripe from 'stripe';
-import { prisma } from '@teamweave/db';
+import { Prisma, prisma } from '@teamweave/db';
 import { z } from 'zod';
+import type { PlanFeatures } from '@teamweave/core';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
-  apiVersion: '2024-04-10',
+  apiVersion: '2024-04-10' as Stripe.LatestApiVersion,
   typescript: true,
 });
 
@@ -213,7 +214,7 @@ export async function createCheckoutSession(
   });
 
   const session = await stripe.checkout.sessions.create({
-    customer: team?.stripeCustomerId,
+    customer: team?.stripeCustomerId || undefined,
     customer_email: team?.stripeCustomerId ? undefined : undefined,
     line_items: [{ price: priceId, quantity: 1 }],
     mode: 'subscription',
@@ -228,13 +229,31 @@ export async function createCheckoutSession(
 }
 
 export async function handleWebhookEvent(event: Stripe.Event): Promise<void> {
+  const eventObject = event.data.object as unknown as Record<string, unknown>;
+  const metadata = eventObject.metadata as Record<string, unknown> | undefined;
+  let teamId = metadata?.teamId as string | undefined;
+
+  // Resolve teamId from Stripe customer if missing from event metadata
+  if (!teamId && eventObject.customer) {
+    const team = await prisma.team.findFirst({
+      where: { stripeCustomerId: eventObject.customer as string },
+      select: { id: true },
+    });
+    teamId = team?.id;
+  }
+
+  if (!teamId) {
+    console.warn(`Skipping Stripe webhook event ${event.id}: no team found`);
+    return;
+  }
+
   await prisma.billingEvent.create({
     data: {
-      teamId: event.data.object.metadata?.teamId || 'unknown',
+      teamId,
       stripeEventId: event.id,
       type: event.type,
       status: 'received',
-      metadata: event.data.object as any,
+      metadata: eventObject as Prisma.JsonObject,
     },
   });
 
@@ -286,7 +305,15 @@ export async function handleWebhookEvent(event: Stripe.Event): Promise<void> {
     }
     case 'invoice.payment_failed': {
       const invoice = event.data.object as Stripe.Invoice;
-      // Handle failed payment - notify team owner, retry logic
+      const failedTeamId = invoice.metadata?.teamId as string || teamId;
+      if (failedTeamId) {
+        // Log the failure and update team status
+        await prisma.team.update({
+          where: { id: failedTeamId },
+          data: { plan: 'free' },
+        }).catch(() => {});
+        console.warn(`Payment failed for team ${failedTeamId}: invoice ${invoice.id}`);
+      }
       break;
     }
   }

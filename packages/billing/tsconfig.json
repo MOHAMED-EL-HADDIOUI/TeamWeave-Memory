@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@teamweave/db": ["../db/src"],
+      "@teamweave/core": ["../core/src"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -167,16 +167,18 @@ describe('AI Services', () => {
 });
 
 describe('Crypto Utilities', () => {
+  const testKey = Buffer.alloc(32, 'a').toString('base64');
+
   it('should encrypt and decrypt text', async () => {
     const { encrypt, decrypt } = await import('../src/crypto');
     const original = 'Secret message to encrypt';
 
-    const { encrypted, iv, authTag } = encrypt(original);
+    const { encrypted, iv, authTag } = encrypt(original, testKey);
     expect(encrypted).toBeDefined();
     expect(iv).toBeDefined();
     expect(authTag).toBeDefined();
 
-    const decrypted = decrypt(encrypted, iv, authTag);
+    const decrypted = decrypt(encrypted, testKey, iv, authTag);
     expect(decrypted).toBe(original);
   });
 

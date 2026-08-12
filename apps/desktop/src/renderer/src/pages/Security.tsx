@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Plus, Search, Filter, MoreVertical, Edit, Trash2, Loader2, CheckCircle, AlertCircle, Shield, User, Eye, EyeOff, Send, X, Mail, Key, Lock, Unlock, Bell, BellOff, Globe, ShieldCheck, Download, Upload, Share2, Settings, Users, Activity, BarChart3, CreditCard, HelpCircle, LogOut, ChevronLeft, ChevronRight, Fingerprint, Smartphone, Tablet, Laptop, Wifi, MapPin, Clock, AlertTriangle, Fingerprint as FingerprintIcon, RefreshCw, Copy, Trash2 as Trash2Icon, Edit as EditIcon } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Badge } from './ui/badge'.
-import { Separator } from './ui/separator'.
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from './ui/dropdown-menu'.
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'.
-import { Switch } from './ui/switch'.
-import { cn } from '../lib/utils';
+import { Plus, Search, SlidersHorizontal, MoreVertical, Edit, Trash2, Loader2, CheckCircle, AlertCircle, Shield, User, Eye, EyeOff, Send, X, Mail, Key, Lock, Unlock, Bell, BellOff, Globe, ShieldCheck, Download, Upload, Share2, Settings, Users, Activity, BarChart3, CreditCard, HelpCircle, LogOut, ChevronLeft, ChevronRight, Fingerprint, Smartphone, Tablet, Laptop, Wifi, MapPin, Clock, AlertTriangle, Fingerprint as FingerprintIcon, RefreshCw, Copy, Trash2 as Trash2Icon, Edit as EditIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 const mockSessions = [
   { id: '1', device: 'Chrome on macOS', location: 'San Francisco, CA', ip: '192.168.1.1', current: true, lastActive: 'Now', userAgent: 'Mozilla/5.0...' },
@@ -93,9 +95,9 @@ export default function Security() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="rounded-2xl p-1 grid w-full grid-cols-4">
           {tabs.map(tab => (
-            <TabsTrigger key={tab.id} value={tab.id} className="gap-2">
+            <TabsTrigger key={tab.id} value={tab.id} className="gap-2 rounded-xl">
               <tab.icon className="w-4 h-4" />
               {tab.label}
             </TabsTrigger>
@@ -103,20 +105,20 @@ export default function Security() {
         </TabsList>
 
         <TabsContent value="sessions">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Active Sessions</CardTitle>
                 <CardDescription>Manage your active login sessions across devices</CardDescription>
               </div>
-              <Button variant="outline" onClick={() => revokeAllSessionsMutation.mutate()}>Revoke All Other Sessions</Button>
+              <Button variant="outline" className="rounded-xl" onClick={() => revokeAllSessionsMutation.mutate()}>Revoke All Other Sessions</Button>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
                 {mockSessions.map(session => (
-                  <div key={session.id} className={cn('flex items-center justify-between p-4 rounded-lg border', session.current && 'bg-primary-50 dark:bg-primary-900/20 border-primary-500/50')}>
+                  <div key={session.id} className={cn('flex items-center justify-between p-4 rounded-xl border border-border/60 card-hover', session.current && 'bg-primary-50 dark:bg-primary-900/20 border-primary-500/50')}>
                     <div className="flex items-center gap-4">
-                      <div className={cn('w-12 h-12 rounded-lg flex items-center justify-center', session.current ? 'bg-primary-100 dark:bg-primary-900/30' : 'bg-muted')}>
+                      <div className={cn('w-12 h-12 rounded-xl flex items-center justify-center', session.current ? 'bg-primary-100 dark:bg-primary-900/30' : 'bg-muted')}>
                         {session.device.includes('iPhone') && <Smartphone className="w-6 h-6" />}
                         {session.device.includes('macOS') && <Laptop className="w-6 h-6" />}
                         {session.device.includes('Windows') && <Laptop className="w-6 h-6" />}
@@ -125,7 +127,7 @@ export default function Security() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-medium">{session.device}</span>
-                          {session.current && <Badge variant="secondary" className="text-xs">Current</Badge>}
+                          {session.current && <Badge variant="default" className="chip-primary text-xs">Current</Badge>}
                         </div>
                         <div className="flex items-center gap-4 text-sm text-muted-foreground">
                           <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{session.location}</span>
@@ -135,7 +137,7 @@ export default function Security() {
                       </div>
                     </div>
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="rounded-xl"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuLabel>Session Actions</DropdownMenuLabel>
                         <DropdownMenuSeparator />
@@ -153,59 +155,59 @@ export default function Security() {
         </TabsContent>
 
         <TabsContent value="api-keys">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>API Keys</CardTitle>
                 <CardDescription>Manage API keys for programmatic access to TeamWeave Memory</CardDescription>
               </div>
               <Dialog open={isCreatingKey} onOpenChange={setIsCreatingKey}>
-                <DialogTrigger asChild><Button><Plus className="w-4 h-4 mr-2" />Create API Key</Button></DialogTrigger>
-                <DialogContent className="max-w-md">
+                <DialogTrigger asChild><Button className="rounded-xl"><Plus className="w-4 h-4 mr-2" />Create API Key</Button></DialogTrigger>
+                <DialogContent className="max-w-md rounded-2xl">
                   <DialogHeader><DialogTitle>Create New API Key</DialogTitle><DialogDescription>Generate an API key for integrating with TeamWeave Memory</DialogDescription></DialogHeader>
                   <form onSubmit={e => { e.preventDefault(); createKeyMutation.mutate({ name: newKeyName, scopes: newKeyScopes }); }} className="space-y-4">
-                    <div className="space-y-2"><Label htmlFor="keyName">Key Name</Label><Input id="keyName" value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="e.g., CI/CD Pipeline" required /></div>
-                    <div className="space-y-2"><Label>Scopes</Label><div className="flex flex-wrap gap-2">{availableScopes.map(scope => (<label key={scope} className="inline-flex items-center gap-2 px-3 py-1 rounded border text-sm cursor-pointer hover:bg-accent"><input type="checkbox" checked={newKeyScopes.includes(scope)} onChange={e => setNewKeyScopes(e.target.checked ? [...newKeyScopes, scope] : newKeyScopes.filter(s => s !== scope))} className="rounded" />{scope}</label>))}</div></div>
-                    <DialogFooter><Button type="button" variant="outline" onClick={() => setIsCreatingKey(false)}>Cancel</Button><Button type="submit" disabled={createKeyMutation.isPending || !newKeyName || newKeyScopes.length === 0}>{createKeyMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : 'Generate Key'}</Button></DialogFooter>
+                    <div className="space-y-2"><Label htmlFor="keyName">Key Name</Label><Input id="keyName" value={newKeyName} onChange={e => setNewKeyName(e.target.value)} placeholder="e.g., CI/CD Pipeline" required className="rounded-xl" /></div>
+                    <div className="space-y-2"><Label>Scopes</Label><div className="flex flex-wrap gap-2">{availableScopes.map(scope => (<label key={scope} className="inline-flex items-center gap-2 px-3 py-1 rounded-xl border text-sm cursor-pointer hover:bg-accent"><input type="checkbox" checked={newKeyScopes.includes(scope)} onChange={e => setNewKeyScopes(e.target.checked ? [...newKeyScopes, scope] : newKeyScopes.filter(s => s !== scope))} className="rounded" />{scope}</label>))}</div></div>
+                    <DialogFooter><Button type="button" variant="outline" className="rounded-xl" onClick={() => setIsCreatingKey(false)}>Cancel</Button><Button type="submit" className="rounded-xl" disabled={createKeyMutation.isPending || !newKeyName || newKeyScopes.length === 0}>{createKeyMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : 'Generate Key'}</Button></DialogFooter>
                   </form>
                 </DialogContent>
               </Dialog>
             </CardHeader>
             <CardContent>
               {generatedKey && (
-                <div className="mb-6 p-4 bg-muted rounded-lg border">
+                <div className="mb-6 p-4 bg-muted rounded-xl border border-border/60">
                   <div className="flex items-center justify-between mb-2">
                     <Label>Your New API Key</Label>
-                    <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(generatedKey!); }}><Copy className="w-4 h-4" /></Button>
+                    <Button variant="ghost" size="icon" className="rounded-xl" onClick={() => { navigator.clipboard.writeText(generatedKey!); }}><Copy className="w-4 h-4" /></Button>
                   </div>
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 font-mono text-sm bg-background px-3 py-2 rounded border">{showKey ? generatedKey : '••••••••••••••••••••••••••••••••'}</code>
-                    <Button variant="outline" size="icon" onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</Button>
+                    <code className="flex-1 font-mono text-sm bg-background px-3 py-2 rounded-xl border">{showKey ? generatedKey : '••••••••••••••••••••••••••••••••'}</code>
+                    <Button variant="outline" size="icon" className="rounded-xl" onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</Button>
                   </div>
                   <p className="text-sm text-muted-foreground mt-2">Store this key securely. It will not be shown again.</p>
                 </div>
               )}
               <div className="space-y-4">
                 {mockApiKeys.map(key => (
-                  <div key={key.id} className="flex items-center justify-between p-4 rounded-lg border">
+                  <div key={key.id} className="flex items-center justify-between p-4 rounded-xl border border-border/60 card-hover">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="font-medium">{key.name}</span>
-                        <Badge variant="outline">{key.prefix}</Badge>
+                        <Badge variant="outline" className="chip">{key.prefix}</Badge>
                       </div>
                       <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
-                        {key.scopes.map(scope => <Badge key={scope} variant="secondary" className="text-xs">{scope}</Badge>)}
+                        {key.scopes.map(scope => <Badge key={scope} variant="secondary" className="chip text-xs">{scope}</Badge>)}
                       </div>
                       <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
                         <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
                         <span>Last used: {key.lastUsed}</span>
                       </div>
                     </div>
-                    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>API Key Actions</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onClick={() => revokeKeyMutation.mutate(key.id)}><Trash2Icon className="w-4 h-4 mr-2" />Revoke Key</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+                    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="rounded-xl"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>API Key Actions</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem className="text-destructive" onClick={() => revokeKeyMutation.mutate(key.id)}><Trash2Icon className="w-4 h-4 mr-2" />Revoke Key</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
                   </div>
                 ))}
                 {mockApiKeys.length === 0 && (
-                  <div className="text-center py-12"><Key className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No API keys yet</h3><p className="text-muted-foreground mb-4">Create an API key to integrate with external tools</p><Button onClick={() => setIsCreatingKey(true)}><Plus className="w-4 h-4 mr-2" />Create API Key</Button></div>
+                  <div className="text-center py-12"><Key className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No API keys yet</h3><p className="text-muted-foreground mb-4">Create an API key to integrate with external tools</p><Button className="rounded-xl" onClick={() => setIsCreatingKey(true)}><Plus className="w-4 h-4 mr-2" />Create API Key</Button></div>
                 )}
               </div>
             </CardContent>
@@ -213,15 +215,15 @@ export default function Security() {
         </TabsContent>
 
         <TabsContent value="audit-log">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Audit Log</CardTitle>
                 <CardDescription>Track all security-relevant actions on your account</CardDescription>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm"><Download className="w-4 h-4 mr-2" />Export Log</Button>
-                <Button variant="outline" size="sm"><RefreshCw className="w-4 h-4 mr-2" />Refresh</Button>
+                <Button variant="outline" size="sm" className="rounded-xl"><Download className="w-4 h-4 mr-2" />Export Log</Button>
+                <Button variant="outline" size="sm" className="rounded-xl"><RefreshCw className="w-4 h-4 mr-2" />Refresh</Button>
               </div>
             </CardHeader>
             <CardContent>
@@ -238,9 +240,9 @@ export default function Security() {
                   </thead>
                   <tbody>
                     {mockAuditLogs.map(log => (
-                      <tr key={log.id} className="border-b">
+                      <tr key={log.id} className="border-b hover:bg-muted/50 transition-colors">
                         <td className="py-3 text-sm">{new Date(log.timestamp).toLocaleString()}</td>
-                        <td className="py-3"><Badge variant="outline">{log.action}</Badge></td>
+                        <td className="py-3"><Badge variant="outline" className="chip">{log.action}</Badge></td>
                         <td className="py-3 text-sm">{log.resource}</td>
                         <td className="py-3 text-sm">{log.details}</td>
                         <td className="py-3 text-sm text-muted-foreground font-mono">{log.ip}</td>
@@ -254,13 +256,13 @@ export default function Security() {
         </TabsContent>
 
         <TabsContent value="2fa">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader>
               <CardTitle>Two-Factor Authentication</CardTitle>
               <CardDescription>Add an extra layer of security with authenticator app codes</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="flex items-center justify-between p-4 bg-muted/50 rounded-lg">
+              <div className="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-border/60">
                 <div className="flex items-center gap-3">
                   <FingerprintIcon className="w-8 h-8 text-primary-500" />
                   <div>
@@ -268,13 +270,13 @@ export default function Security() {
                     <p className="text-sm text-muted-foreground">Use Google Authenticator, Authy, or 1Password</p>
                   </div>
                 </div>
-                <Button variant="outline"><Plus className="w-4 h-4 mr-2" />Set Up 2FA</Button>
+                <Button variant="outline" className="rounded-xl"><Plus className="w-4 h-4 mr-2" />Set Up 2FA</Button>
               </div>
               <Separator />
               <div>
                 <Label>Backup Codes</Label>
                 <p className="text-sm text-muted-foreground mb-4">Store these codes in a safe place. Each code can be used once.</p>
-                <Button variant="outline"><Download className="w-4 h-4 mr-2" />Generate Backup Codes</Button>
+                <Button variant="outline" className="rounded-xl"><Download className="w-4 h-4 mr-2" />Generate Backup Codes</Button>
               </div>
             </CardContent>
           </Card>

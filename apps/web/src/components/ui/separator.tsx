@@ -4,8 +4,11 @@ import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 const Separator = React.forwardRef<
-  React.ElementRef<typeof React.SeparatorHTMLAttributes<HTMLHRElement>>,
-  React.ComponentPropsWithoutRef<React.SeparatorHTMLAttributes<HTMLHRElement>>
+  HTMLHRElement,
+  React.HTMLAttributes<HTMLHRElement> & {
+    orientation?: 'horizontal' | 'vertical';
+    decorative?: boolean;
+  }
 >(
   ({ className, orientation = 'horizontal', decorative = true, ...props }, ref) => (
     <hr

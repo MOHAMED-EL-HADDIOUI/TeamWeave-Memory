@@ -1,29 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@teamweave/db';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
+import { sanitizeError } from '@teamweave/core';
 
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { userId } = await params;
     const body = await request.json();
-    const { role, teamId } = body;
+    const { role } = body;
 
-    const targetTeamId = teamId || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const targetTeamId = session.user.defaultTeamId;
     if (!targetTeamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId: targetTeamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId: targetTeamId, userId: session.user.id } },
     });
 
     if (!membership || membership.role !== 'OWNER') {
@@ -35,7 +36,7 @@ export async function PATCH(
     }
 
     const targetMember = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId: targetTeamId, userId } },
+      where: { userId_teamId: { teamId: targetTeamId, userId } },
     });
 
     if (!targetMember) {
@@ -46,14 +47,20 @@ export async function PATCH(
       return NextResponse.json({ error: 'Cannot change owner role' }, { status: 400 });
     }
 
+    // Validate role against whitelist
+    const validRoles = ['ADMIN', 'MEMBER', 'VIEWER'];
+    if (!validRoles.includes(role)) {
+      return NextResponse.json({ error: 'Invalid role. Must be ADMIN, MEMBER, or VIEWER' }, { status: 400 });
+    }
+
     const updated = await prisma.teamMember.update({
-      where: { teamId_userId: { teamId: targetTeamId, userId } },
+      where: { userId_teamId: { teamId: targetTeamId, userId } },
       data: { role },
     });
 
     return NextResponse.json({ member: updated });
   } catch (error) {
-    console.error('PATCH /api/team/members/[userId] error:', error);
+    console.error('PATCH /api/team/members/[userId] error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -63,21 +70,21 @@ export async function DELETE(
   { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { userId } = await params;
-    const { searchParams } = new URL(request.url);
-    const teamId = searchParams.get('teamId') || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const teamId = session.user.defaultTeamId;
 
     if (!teamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId, userId: session.user.id } },
     });
 
     if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
@@ -89,7 +96,7 @@ export async function DELETE(
     }
 
     const targetMember = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId } },
+      where: { userId_teamId: { teamId, userId } },
     });
 
     if (!targetMember) {
@@ -101,12 +108,12 @@ export async function DELETE(
     }
 
     await prisma.teamMember.delete({
-      where: { teamId_userId: { teamId, userId } },
+      where: { userId_teamId: { teamId, userId } },
     });
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('DELETE /api/team/members/[userId] error:', error);
+    console.error('DELETE /api/team/members/[userId] error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

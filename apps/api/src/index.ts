@@ -1,25 +1,117 @@
-import Fastify from 'fastify';
+import Fastify, { FastifyRequest as BaseFastifyRequest, FastifyReply as BaseFastifyReply } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import jwt from '@fastify/jwt';
 import websocket from '@fastify/websocket';
-import { prisma } from '@teamweave/db';
+import { Prisma, prisma, encryptField } from '@teamweave/db';
 import { verifyTeamAccess } from '@teamweave/auth';
 import Stripe from 'stripe';
 import { vectorSearch, hybridSearch } from '@teamweave/db';
 import { generateEmbedding, processMemoryContent } from '@teamweave/ai';
 import { syncSlackIntegration, syncGmailIntegration, syncGoogleDriveIntegration, syncOutlookIntegration } from '@teamweave/sync';
 import { createStripeCustomer, createSubscription, cancelSubscription, handleWebhookEvent, getTeamPlan, createCheckoutSession, createBillingPortalSession } from '@teamweave/billing';
+import { sanitizeError, validateInput, formatValidationErrors, CreateMemoryInputSchema, UpdateMemoryInputSchema, SearchInputSchema, CreateIntegrationInputSchema, CreateReminderInputSchema, CreateGraphNodeInputSchema, CreateGraphEdgeInputSchema, CreateCheckoutSessionInputSchema, BillingPortalInputSchema, InviteMemberInputSchema } from '@teamweave/core';
+import { z } from 'zod';
+import type {
+  JWTPayload,
+  TeamContext,
+  CreateMemoryInput,
+  UpdateMemoryInput,
+  MemoryQueryParams,
+  SearchQueryParams,
+  CreateIntegrationInput,
+  CreateReminderInput,
+  ReminderQueryParams,
+  InviteMemberInput,
+  CreateGraphNodeInput,
+  CreateGraphEdgeInput,
+  CreateCheckoutSessionInput,
+  BillingPortalInput,
+  MemoryWithAuthor,
+  TeamWithMembers,
+  IntegrationWithSyncJobs,
+  ReminderWithMemory,
+  KnowledgeGraphData,
+  MemoryType,
+  ReminderType,
+  ReminderStatus,
+  IntegrationType,
+} from '@teamweave/core';
+
+// Helper functions for Prisma enum casting with whitelist validation
+const VALID_MEMORY_TYPES = ['NOTE', 'MESSAGE', 'EMAIL', 'DOCUMENT', 'FILE', 'TASK', 'EVENT', 'MEETING', 'DECISION', 'CONTACT'];
+const VALID_REMINDER_TYPES = ['CUSTOM', 'FOLLOW_UP', 'DEADLINE', 'MEETING', 'TASK'];
+const VALID_REMINDER_STATUSES = ['PENDING', 'COMPLETED', 'CANCELLED', 'SNOOZED'];
+const VALID_INTEGRATION_TYPES = ['SLACK', 'GMAIL', 'GOOGLE_DRIVE', 'OUTLOOK', 'IMAP', 'NOTION', 'GITHUB', 'LINEAR'];
+
+function asMemoryType(value: string | undefined): Prisma.EnumMemoryFieldUpdateOperationsInput['set'] {
+  if (!value || !VALID_MEMORY_TYPES.includes(value)) return 'NOTE';
+  return value as Prisma.EnumMemoryFieldUpdateOperationsInput['set'];
+}
+
+function asReminderType(value: string | undefined): Prisma.EnumReminderTypeFieldUpdateOperationsInput['set'] {
+  if (!value || !VALID_REMINDER_TYPES.includes(value)) return 'CUSTOM';
+  return value as Prisma.EnumReminderTypeFieldUpdateOperationsInput['set'];
+}
+
+function asReminderStatus(value: string | undefined): Prisma.EnumReminderStatusFieldUpdateOperationsInput['set'] | undefined {
+  if (!value || !VALID_REMINDER_STATUSES.includes(value)) return undefined;
+  return value as Prisma.EnumReminderStatusFieldUpdateOperationsInput['set'];
+}
+
+function asIntegrationType(value: string): Prisma.EnumIntegrationTypeFieldUpdateOperationsInput['set'] {
+  if (!VALID_INTEGRATION_TYPES.includes(value)) {
+    throw new Error(`Invalid integration type: ${value}`);
+  }
+  return value as Prisma.EnumIntegrationTypeFieldUpdateOperationsInput['set'];
+}
+
+// Extended Fastify types
+interface FastifyRequestWithAuth extends BaseFastifyRequest {
+  user?: JWTPayload;
+  team?: TeamContext;
+  teamId?: string;
+  teamRole?: string;
+}
+
+interface FastifyReplyExtended extends BaseFastifyReply {
+  code: (statusCode: number) => FastifyReplyExtended;
+  send: (data: unknown) => FastifyReplyExtended;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user?: JWTPayload;
+    team?: TeamContext;
+    teamId?: string;
+    teamRole?: string;
+  }
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReplyExtended) => Promise<void>;
+    verifyTeam: (request: FastifyRequest, reply: FastifyReplyExtended) => Promise<void>;
+  }
+}
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+  apiVersion: '2024-04-10' as Stripe.LatestApiVersion,
+});
 
 const fastify = Fastify({
-  logger: {
-    transport: {
-      target: 'pino-pretty',
-      options: { colorize: true },
-    },
-  },
+  logger: process.env.NODE_ENV === 'production'
+    ? { level: process.env.LOG_LEVEL || 'info' }
+    : {
+        transport: {
+          target: 'pino-pretty',
+          options: { colorize: true },
+        },
+      },
 });
+
+// Validate CORS_ORIGIN is set in production
+if (process.env.NODE_ENV === 'production' && !process.env.CORS_ORIGIN) {
+  throw new Error('FATAL: CORS_ORIGIN environment variable is required in production');
+}
 
 await fastify.register(cors, {
   origin: process.env.CORS_ORIGIN?.split(',') || ['http://localhost:3000'],
@@ -27,7 +119,19 @@ await fastify.register(cors, {
 });
 
 await fastify.register(helmet, {
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: ["'self'"],
+      fontSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
 });
 
 await fastify.register(rateLimit, {
@@ -35,26 +139,57 @@ await fastify.register(rateLimit, {
   timeWindow: '1 minute',
 });
 
+if (!process.env.JWT_SECRET) {
+  throw new Error('FATAL: JWT_SECRET environment variable is required');
+}
+if (!process.env.ENCRYPTION_KEY) {
+  throw new Error('FATAL: ENCRYPTION_KEY environment variable is required for credential encryption');
+}
 await fastify.register(jwt, {
-  secret: process.env.JWT_SECRET || 'dev-secret-change-in-production',
+  secret: process.env.JWT_SECRET,
 });
 
 await fastify.register(websocket);
 
-fastify.decorate('authenticate', async (request: any, reply: any) => {
+// Global error handler — prevents internal error details from leaking
+fastify.setErrorHandler((error, request, reply) => {
+  fastify.log.error(error);
+  const statusCode = error.statusCode || 500;
+  reply.code(statusCode).send({
+    error: statusCode === 500 ? 'Internal server error' : error.message,
+  });
+});
+
+// Validation helper for route handlers
+function validateBody<T>(schema: z.ZodSchema<T>, body: unknown, reply: FastifyReplyExtended): { valid: true; data: T } | { valid: false } {
+  const result = schema.safeParse(body);
+  if (result.success) return { valid: true, data: result.data };
+  reply.code(400).send({ error: 'Validation failed', details: formatValidationErrors(result.error) });
+  return { valid: false };
+}
+
+// Bounded query parameter helper
+function boundedLimit(value: unknown, max: number = 100): number {
+  const n = Number(value);
+  if (!n || n < 1) return 20;
+  return Math.min(Math.floor(n), max);
+}
+
+fastify.decorate('authenticate', async (request: FastifyRequestWithAuth, reply: FastifyReplyExtended) => {
   try {
     await request.jwtVerify();
   } catch (err) {
-    reply.send(err);
+    return reply.code(401).send({ error: 'Authentication required' });
   }
 });
 
-fastify.decorate('verifyTeam', async (request: any, reply: any) => {
-  const teamId = request.headers['x-team-id'] || request.body?.teamId || request.query?.teamId;
+fastify.decorate('verifyTeam', async (request: FastifyRequestWithAuth, reply: FastifyReplyExtended, requiredRoles?: string[]) => {
+  const teamId = request.headers['x-team-id'] as string | undefined;
   if (!teamId) {
     return reply.code(400).send({ error: 'Team ID required' });
   }
-  const membership = await verifyTeamAccess(request.user.id, teamId);
+  const roles = requiredRoles || ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
+  const membership = await verifyTeamAccess(request.user!.id, teamId, roles);
   if (!membership) {
     return reply.code(403).send({ error: 'Access denied' });
   }
@@ -67,8 +202,14 @@ fastify.get('/health', async () => {
 });
 
 fastify.post('/api/v1/auth/register', async (request, reply) => {
-  const { email, password, name, teamName, teamSlug } = request.body as any;
-  
+  const { email, password, name, teamName, teamSlug } = request.body as {
+    email: string;
+    password: string;
+    name?: string;
+    teamName?: string;
+    teamSlug?: string;
+  };
+
   // Implementation would use Supabase Auth
   return { message: 'Registration endpoint - use Supabase client' };
 });
@@ -76,9 +217,12 @@ fastify.post('/api/v1/auth/register', async (request, reply) => {
 fastify.post('/api/v1/memories', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { title, content, type, sourceId, sourceType, tags, metadata, visibility } = request.body as any;
-  const teamId = request.teamId;
-  const userId = request.user.id;
+  const validation = validateBody(CreateMemoryInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { title, content, type, sourceId, sourceType, tags, metadata, visibility } = validation.data;
+  const teamId = request.teamId!;
+  const userId = request.user!.id;
 
   const embedding = await generateEmbedding(content);
 
@@ -86,7 +230,7 @@ fastify.post('/api/v1/memories', {
     data: {
       teamId,
       authorId: userId,
-      type: type || 'NOTE',
+      type: asMemoryType(type),
       sourceId,
       sourceType,
       title,
@@ -115,38 +259,40 @@ fastify.post('/api/v1/memories', {
 fastify.get('/api/v1/memories', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { type, tags, authorId, dateFrom, dateTo, limit = 20, offset = 0 } = request.query as any;
-  const teamId = request.teamId;
+  const { type, tags, authorId, dateFrom, dateTo, limit = 20, offset = 0 } = request.query as MemoryQueryParams;
+  const teamId = request.teamId!;
+  const safeLimit = boundedLimit(limit);
+  const safeOffset = Math.max(0, Number(offset) || 0);
 
-  const where: any = { teamId, deletedAt: null };
-  if (type) where.type = type;
+  const where: Prisma.MemoryWhereInput = { teamId, deletedAt: null };
+  if (type) where.type = type as MemoryType;
   if (tags) where.tags = { hasSome: tags.split(',') };
   if (authorId) where.authorId = authorId;
   if (dateFrom || dateTo) {
     where.sourceCreatedAt = {};
-    if (dateFrom) where.sourceCreatedAt.gte = new Date(dateFrom);
-    if (dateTo) where.sourceCreatedAt.lte = new Date(dateTo);
+    if (dateFrom) (where.sourceCreatedAt as Prisma.DateTimeFilter).gte = new Date(dateFrom);
+    if (dateTo) (where.sourceCreatedAt as Prisma.DateTimeFilter).lte = new Date(dateTo);
   }
 
   const [memories, total] = await Promise.all([
     prisma.memory.findMany({
       where,
       orderBy: { sourceCreatedAt: 'desc' },
-      take: Number(limit),
-      skip: Number(offset),
+      take: safeLimit,
+      skip: safeOffset,
       include: { author: { select: { id: true, name: true, email: true, avatarUrl: true } } },
     }),
     prisma.memory.count({ where }),
   ]);
 
-  return { memories, total, limit: Number(limit), offset: Number(offset) };
+  return { memories, total, limit: safeLimit, offset: safeOffset };
 });
 
 fastify.get('/api/v1/memories/:id', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { id } = request.params as any;
-  const teamId = request.teamId;
+  const { id } = request.params as { id: string };
+  const teamId = request.teamId!;
 
   const memory = await prisma.memory.findFirst({
     where: { id, teamId, deletedAt: null },
@@ -163,9 +309,11 @@ fastify.get('/api/v1/memories/:id', {
 fastify.patch('/api/v1/memories/:id', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { id } = request.params as any;
-  const { title, content, tags, metadata, visibility } = request.body as any;
-  const teamId = request.teamId;
+  const { id } = request.params as { id: string };
+  const validation = validateBody(UpdateMemoryInputSchema, request.body, reply);
+  if (!validation.valid) return;
+  const { title, content, tags, metadata, visibility } = validation.data;
+  const teamId = request.teamId!;
 
   const memory = await prisma.memory.findFirst({
     where: { id, teamId, deletedAt: null },
@@ -198,8 +346,8 @@ fastify.patch('/api/v1/memories/:id', {
 fastify.delete('/api/v1/memories/:id', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { id } = request.params as any;
-  const teamId = request.teamId;
+  const { id } = request.params as { id: string };
+  const teamId = request.teamId!;
 
   const memory = await prisma.memory.findFirst({
     where: { id, teamId, deletedAt: null },
@@ -220,23 +368,23 @@ fastify.delete('/api/v1/memories/:id', {
 fastify.post('/api/v1/search', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { query, type, tags, authorId, dateFrom, dateTo, limit = 20, hybrid = true } = request.body as any;
-  const teamId = request.teamId;
+  const validation = validateBody(SearchInputSchema, request.body, reply);
+  if (!validation.valid) return;
 
-  if (!query) {
-    return reply.code(400).send({ error: 'Query required' });
-  }
+  const { query, type, tags, authorId, dateFrom, dateTo, limit = 20, hybrid = true } = validation.data;
+  const teamId = request.teamId!;
+  const safeLimit = boundedLimit(limit);
 
   const embedding = await generateEmbedding(query);
 
   let results;
   if (hybrid) {
-    results = await hybridSearch(teamId, query, embedding, { limit, types: type ? [type] : undefined });
+    results = await hybridSearch(teamId, query, embedding, { limit: safeLimit, types: type ? [type] : undefined });
   } else {
     results = await vectorSearch({
       teamId,
       queryEmbedding: embedding,
-      limit,
+      limit: safeLimit,
       types: type ? [type] : undefined,
       tags: tags ? tags.split(',') : undefined,
       authorId,
@@ -251,17 +399,26 @@ fastify.post('/api/v1/search', {
 fastify.post('/api/v1/integrations', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { type, name, config, credentials } = request.body as any;
-  const teamId = request.teamId;
-  const userId = request.user.id;
+  const validation = validateBody(CreateIntegrationInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { type, name, config, credentials } = validation.data;
+  const teamId = request.teamId!;
+  const userId = request.user!.id;
+
+  // Encrypt credentials before storage
+  const encryptionKey = process.env.ENCRYPTION_KEY;
+  const encryptedCredentials = encryptionKey && credentials
+    ? encryptField(JSON.stringify(credentials), encryptionKey)
+    : credentials || {};
 
   const integration = await prisma.integration.create({
     data: {
       teamId,
-      type,
+      type: asIntegrationType(type),
       name,
       config: config || {},
-      credentials: credentials || {},
+      credentials: encryptedCredentials,
       status: 'connected',
     },
   });
@@ -277,14 +434,16 @@ fastify.get('/api/v1/integrations', {
     where: { teamId },
     include: { syncJobs: { orderBy: { startedAt: 'desc' }, take: 5 } },
   });
-  return { integrations };
+  // Strip credentials from response to prevent leaking secrets
+  const safe = integrations.map(({ credentials: _, ...rest }) => rest);
+  return { integrations: safe };
 });
 
 fastify.post('/api/v1/integrations/:id/sync', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { id } = request.params as any;
-  const teamId = request.teamId;
+  const { id } = request.params as { id: string };
+  const teamId = request.teamId!;
 
   const integration = await prisma.integration.findFirst({
     where: { id, teamId },
@@ -299,19 +458,16 @@ fastify.post('/api/v1/integrations/:id/sync', {
   });
 
   try {
-    switch (integration.type) {
-      case 'SLACK':
-        await syncSlackIntegration({ teamId, integrationId: id, userId: request.user.id });
-        break;
-      case 'GMAIL':
-        await syncGmailIntegration({ teamId, integrationId: id, userId: request.user.id });
-        break;
-      case 'GOOGLE_DRIVE':
-        await syncGoogleDriveIntegration({ teamId, integrationId: id, userId: request.user.id });
-        break;
-      case 'OUTLOOK':
-        await syncOutlookIntegration({ teamId, integrationId: id, userId: request.user.id });
-        break;
+    const context = { teamId, integrationId: id, userId: request.user!.id };
+
+    if (integration.type === 'SLACK') {
+      await syncSlackIntegration(context);
+    } else if (integration.type === 'GMAIL') {
+      await syncGmailIntegration(context);
+    } else if (integration.type === 'GOOGLE_DRIVE') {
+      await syncGoogleDriveIntegration(context);
+    } else if (integration.type === 'OUTLOOK') {
+      await syncOutlookIntegration(context);
     }
 
     await prisma.syncJob.update({
@@ -321,7 +477,7 @@ fastify.post('/api/v1/integrations/:id/sync', {
   } catch (error) {
     await prisma.syncJob.update({
       where: { id: syncJob.id },
-      data: { status: 'FAILED', errorMessage: String(error), completedAt: new Date() },
+      data: { status: 'FAILED', errorMessage: sanitizeError(error), completedAt: new Date() },
     });
     throw error;
   }
@@ -332,16 +488,19 @@ fastify.post('/api/v1/integrations/:id/sync', {
 fastify.post('/api/v1/reminders', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { title, description, type, dueAt, memoryId } = request.body as any;
-  const teamId = request.teamId;
-  const userId = request.user.id;
+  const validation = validateBody(CreateReminderInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { title, description, type, dueAt, memoryId } = validation.data;
+  const teamId = request.teamId!;
+  const userId = request.user!.id;
 
   const reminder = await prisma.reminder.create({
     data: {
       teamId,
       userId,
       memoryId,
-      type: type || 'CUSTOM',
+      type: asReminderType(type),
       title,
       description,
       dueAt: new Date(dueAt),
@@ -354,18 +513,19 @@ fastify.post('/api/v1/reminders', {
 fastify.get('/api/v1/reminders', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { status, type, limit = 50 } = request.query as any;
-  const teamId = request.teamId;
-  const userId = request.user.id;
+  const { status, type, limit = 50 } = request.query as ReminderQueryParams;
+  const teamId = request.teamId!;
+  const userId = request.user!.id;
+  const safeLimit = boundedLimit(limit, 100);
 
-  const where: any = { teamId, userId };
-  if (status) where.status = status;
-  if (type) where.type = type;
+  const where: Prisma.ReminderWhereInput = { teamId, userId };
+  if (status) where.status = asReminderStatus(status);
+  if (type) where.type = asReminderType(type);
 
   const reminders = await prisma.reminder.findMany({
     where,
     orderBy: { dueAt: 'asc' },
-    take: Number(limit),
+    take: safeLimit,
     include: { memory: { select: { id: true, title: true, type: true } } },
   });
 
@@ -391,8 +551,8 @@ fastify.get('/api/v1/team', {
 fastify.post('/api/v1/team/invite', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { email, role } = request.body as any;
-  const teamId = request.teamId;
+  const { email, role } = request.body as InviteMemberInput;
+  const teamId = request.teamId!;
 
   if (request.teamRole !== 'OWNER' && request.teamRole !== 'ADMIN') {
     return reply.code(403).send({ error: 'Insufficient permissions' });
@@ -419,9 +579,15 @@ fastify.get('/api/v1/graph', {
 fastify.post('/api/v1/graph/nodes', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { type, label, properties, position } = request.body as any;
-  const teamId = request.teamId;
-  const userId = request.user.id;
+  if (request.teamRole === 'VIEWER') {
+    return reply.code(403).send({ error: 'Insufficient permissions' });
+  }
+  const validation = validateBody(CreateGraphNodeInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { type, label, properties, position } = validation.data;
+  const teamId = request.teamId!;
+  const userId = request.user!.id;
 
   const graph = await prisma.knowledgeGraph.findUnique({ where: { teamId } });
   if (!graph) {
@@ -438,12 +604,27 @@ fastify.post('/api/v1/graph/nodes', {
 fastify.post('/api/v1/graph/edges', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { sourceId, targetId, type, properties, weight } = request.body as any;
-  const teamId = request.teamId;
+  if (request.teamRole === 'VIEWER') {
+    return reply.code(403).send({ error: 'Insufficient permissions' });
+  }
+  const validation = validateBody(CreateGraphEdgeInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { sourceId, targetId, type, properties, weight } = validation.data;
+  const teamId = request.teamId!;
 
   const graph = await prisma.knowledgeGraph.findUnique({ where: { teamId } });
   if (!graph) {
     return reply.code(404).send({ error: 'Knowledge graph not found' });
+  }
+
+  // Validate source and target nodes exist
+  const [sourceNode, targetNode] = await Promise.all([
+    prisma.knowledgeNode.findUnique({ where: { id: sourceId } }),
+    prisma.knowledgeNode.findUnique({ where: { id: targetId } }),
+  ]);
+  if (!sourceNode || !targetNode) {
+    return reply.code(400).send({ error: 'Source or target node not found' });
   }
 
   const edge = await prisma.knowledgeEdge.create({
@@ -456,8 +637,14 @@ fastify.post('/api/v1/graph/edges', {
 fastify.post('/api/v1/billing/checkout', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { priceId, successUrl, cancelUrl } = request.body as any;
-  const teamId = request.teamId;
+  if (request.teamRole !== 'OWNER' && request.teamRole !== 'ADMIN') {
+    return reply.code(403).send({ error: 'Insufficient permissions' });
+  }
+  const validation = validateBody(CreateCheckoutSessionInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { priceId, successUrl, cancelUrl } = validation.data;
+  const teamId = request.teamId!;
 
   const session = await createCheckoutSession(teamId, priceId, successUrl, cancelUrl);
   return { url: session.url };
@@ -466,8 +653,14 @@ fastify.post('/api/v1/billing/checkout', {
 fastify.post('/api/v1/billing/portal', {
   preHandler: [fastify.authenticate, fastify.verifyTeam],
 }, async (request, reply) => {
-  const { returnUrl } = request.body as any;
-  const teamId = request.teamId;
+  if (request.teamRole !== 'OWNER' && request.teamRole !== 'ADMIN') {
+    return reply.code(403).send({ error: 'Insufficient permissions' });
+  }
+  const validation = validateBody(BillingPortalInputSchema, request.body, reply);
+  if (!validation.valid) return;
+
+  const { returnUrl } = validation.data;
+  const teamId = request.teamId!;
   const url = await createBillingPortalSession(teamId, returnUrl);
   return { url };
 });
@@ -476,9 +669,9 @@ fastify.post('/api/v1/webhooks/stripe', async (request, reply) => {
   const sig = request.headers['stripe-signature'];
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!;
 
-  let event;
+  let event: Stripe.Event;
   try {
-    event = stripe.webhooks.constructEvent(request.body, sig!, webhookSecret);
+    event = stripe.webhooks.constructEvent(request.body as string, sig!, webhookSecret);
   } catch (err) {
     return reply.code(400).send({ error: 'Webhook signature verification failed' });
   }
@@ -504,8 +697,10 @@ fastify.get('/api/v1/usage', {
 
 const start = async () => {
   try {
-    await fastify.listen({ port: Number(process.env.PORT) || 3001, host: '0.0.0.0' });
-    console.log(`API server running on port ${process.env.PORT || 3001}`);
+    // Bind to localhost by default; use 0.0.0.0 only when HOST env var is explicitly set
+    const host = process.env.HOST || '127.0.0.1';
+    await fastify.listen({ port: Number(process.env.PORT) || 3001, host });
+    fastify.log.info('API server started successfully');
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);

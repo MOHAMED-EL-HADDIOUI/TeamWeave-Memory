@@ -15,11 +15,12 @@ export function deriveKey(password: string, salt: string): Buffer {
 
 export function encrypt(text: string, key: string): { encrypted: string; iv: string; authTag: string } {
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(ALGORITHM, Buffer.from(key, 'base64'), iv);
-  
+  const keyBuffer = Buffer.from(key, 'base64');
+  const cipher = crypto.createCipheriv(ALGORITHM, keyBuffer, iv);
+
   const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
   const authTag = cipher.getAuthTag();
-  
+
   return {
     encrypted: encrypted.toString('base64'),
     iv: iv.toString('base64'),
@@ -28,18 +29,18 @@ export function encrypt(text: string, key: string): { encrypted: string; iv: str
 }
 
 export function decrypt(encrypted: string, key: string, iv: string, authTag: string): string {
-  const decipher = crypto.createDecipheriv(
-    ALGORITHM,
-    Buffer.from(key, 'base64'),
-    Buffer.from(iv, 'base64')
-  );
-  decipher.setAuthTag(Buffer.from(authTag, 'base64'));
-  
+  const keyBuffer = Buffer.from(key, 'base64');
+  const ivBuffer = Buffer.from(iv, 'base64');
+  const authTagBuffer = Buffer.from(authTag, 'base64');
+
+  const decipher = crypto.createDecipheriv(ALGORITHM, keyBuffer, ivBuffer);
+  decipher.setAuthTag(authTagBuffer);
+
   const decrypted = Buffer.concat([
     decipher.update(Buffer.from(encrypted, 'base64')),
     decipher.final(),
   ]);
-  
+
   return decrypted.toString('utf8');
 }
 
@@ -57,18 +58,27 @@ export function hashValue(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
-export function generateApiKey(prefix: string = 'tw'): string {
+export function generateApiKey(prefix: string = 'tw'): { key: string; prefix: string; hash: string } {
   const randomBytes = crypto.randomBytes(24).toString('base64url');
-  return `${prefix}_${randomBytes}`;
+  const key = `${prefix}_${randomBytes}`;
+  const prefixStr = `${prefix}_${randomBytes.slice(0, 8)}...`;
+  const hash = hashValue(key);
+  return { key, prefix: prefixStr, hash };
 }
 
 export function verifyApiKey(key: string, hash: string): boolean {
+  const keyHash = hashValue(key);
+
+  if (keyHash.length !== hash.length) {
+    return false;
+  }
+
   return crypto.timingSafeEqual(
-    Buffer.from(hashValue(key)),
-    Buffer.from(hash)
+    Buffer.from(keyHash, 'hex'),
+    Buffer.from(hash, 'hex')
   );
 }
 
-export function hashValue(value: string): string {
-  return crypto.createHash('sha256').update(value).digest('hex');
+export function generateInviteToken(): string {
+  return crypto.randomBytes(32).toString('hex');
 }

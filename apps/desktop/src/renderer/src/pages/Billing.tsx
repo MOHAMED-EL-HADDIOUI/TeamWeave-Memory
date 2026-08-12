@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Check, X, Loader2, CreditCard, Sparkles, Shield, Users, Database, Search, Zap, Globe, Lock, Award, ArrowRight, HelpCircle, AlertCircle, CheckCircle, Calendar, Download, Settings, RefreshCw, ArrowUpRight, Building2, Crown, FileText, TrendingUp, Globe as GlobeIcon } from 'lucide-react'.
-import { Button } from './ui/button'.
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card'.
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'.
-import { Badge } from './ui/badge'.
-import { Separator } from './ui/separator'.
-import { cn } from '../lib/utils'.
+import { Check, X, Loader2, CreditCard, Sparkles, Shield, Users, Database, Search, Zap, Globe, Lock, Award, ArrowRight, HelpCircle, AlertCircle, CheckCircle, Calendar, Download, Settings, RefreshCw, ArrowUpRight, Building2, Crown, FileText, TrendingUp, Globe as GlobeIcon, Plus, Clock } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+import { toast } from '@/hooks/use-toast';
 
 const plans = [
   {
@@ -85,7 +88,7 @@ const plans = [
   },
 ];
 
-const currentPlan = 'pro';
+const currentPlan: string = 'pro';
 const billingCycle = 'monthly';
 
 export default function Billing() {
@@ -97,9 +100,9 @@ export default function Billing() {
     await new Promise(r => setTimeout(r, 2000));
     setIsProcessing(false);
     if (planId === 'enterprise') {
-      // Open contact form
+      toast({ title: 'Contact sales', description: 'Our team will reach out to you shortly.' });
     } else {
-      // Redirect to Stripe
+      toast({ title: 'Redirecting to Stripe', description: 'Opening payment page...' });
     }
   };
 
@@ -107,6 +110,7 @@ export default function Billing() {
     setIsProcessing(true);
     await new Promise(r => setTimeout(r, 1000));
     setIsProcessing(false);
+    toast({ title: 'Plan updated', description: 'Your plan has been downgraded.' });
   };
 
   const getPrice = (plan: typeof plans[0]) => {
@@ -130,31 +134,31 @@ export default function Billing() {
       <div className="flex items-center justify-between">
         <div>
           <Label className="mr-3">Billing Cycle</Label>
-          <div className="inline-flex items-center p-1 bg-muted rounded-lg">
-            <Button variant={selectedCycle === 'monthly' ? 'default' : 'ghost' size="sm" onClick={() => setSelectedCycle('monthly')} className="rounded-md">Monthly</Button>
-            <Button variant={selectedCycle === 'yearly' ? 'default' : 'ghost' size="sm" onClick={() => setSelectedCycle('yearly')} className="rounded-md">Yearly <Badge variant="secondary" className="ml-1 text-xs">Save 17%</Badge></Button>
+          <div className="inline-flex items-center p-1 bg-muted rounded-2xl">
+            <Button variant={selectedCycle === 'monthly' ? 'default' : 'ghost'} size="sm" onClick={() => setSelectedCycle('monthly')} className="rounded-xl">Monthly</Button>
+            <Button variant={selectedCycle === 'yearly' ? 'default' : 'ghost'} size="sm" onClick={() => setSelectedCycle('yearly')} className="rounded-xl">Yearly <Badge variant="secondary" className="ml-1 text-xs chip-success">Save 17%</Badge></Button>
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <Badge variant="outline" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+          <Badge variant="outline" className="chip bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
             <CheckCircle className="w-3 h-3 mr-1" />
             Pro Plan Active
           </Badge>
-          <Button variant="outline" size="sm" onClick={() => {}}><Download className="w-4 h-4 mr-1" />Invoice</Button>
+          <Button variant="outline" size="sm" className="rounded-xl" onClick={() => toast({ title: 'Download', description: 'Downloading latest invoice...' })}><Download className="w-4 h-4 mr-1" />Invoice</Button>
         </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-3">
         {plans.map(plan => (
-          <Card key={plan.id} className={cn('relative flex flex-col', plan.popular && 'border-primary-500 ring-2 ring-primary-500/20', plan.id === currentPlan && 'ring-2 ring-green-500')}>
+          <Card key={plan.id} className={cn('relative flex flex-col rounded-2xl border-border/60', plan.popular && 'border-primary-500 ring-2 ring-primary-500/20', plan.id === currentPlan && 'ring-2 ring-green-500')}>
             {plan.popular && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-primary-500 text-white">Most Popular</Badge>
+                <Badge className="bg-gradient-to-r from-primary-500 to-primary-700 text-white shadow-lg">Most Popular</Badge>
               </div>
             )}
             {plan.id === currentPlan && !plan.popular && (
               <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                <Badge className="bg-green-500 text-white" variant="default">Current Plan</Badge>
+                <Badge className="bg-gradient-to-r from-green-500 to-green-600 text-white shadow-lg" variant="default">Current Plan</Badge>
               </div>
             )}
             <CardHeader>
@@ -180,16 +184,16 @@ export default function Billing() {
                   </li>
                 ))}
               </ul>
-              <Button 
-                className="w-full mt-auto" 
-                variant={plan.id === currentPlan ? 'outline' : plan.popular ? 'default' : 'outline'} 
-                onClick={() => handleUpgrade(plan.id)} 
+              <Button
+                className="w-full mt-auto rounded-xl"
+                variant={plan.id === currentPlan ? 'outline' : plan.popular ? 'default' : 'outline'}
+                onClick={() => handleUpgrade(plan.id)}
                 disabled={plan.id === currentPlan || isProcessing}
               >
                 {isProcessing && plan.id !== currentPlan ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : plan.cta}
               </Button>
               {plan.id === currentPlan && plan.id !== 'free' && (
-                <Button variant="ghost" className="w-full text-destructive" onClick={handleDowngrade} disabled={isProcessing}>
+                <Button variant="ghost" className="w-full text-destructive rounded-xl" onClick={handleDowngrade} disabled={isProcessing}>
                   Downgrade to Free
                 </Button>
               )}
@@ -199,17 +203,17 @@ export default function Billing() {
       </div>
 
       <Tabs defaultValue="payment" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="payment">Payment Method</TabsTrigger>
-          <TabsTrigger value="invoices">Invoices</TabsTrigger>
-          <TabsTrigger value="usage">Usage</TabsTrigger>
+        <TabsList className="rounded-2xl p-1 grid w-full grid-cols-3">
+          <TabsTrigger value="payment" className="rounded-xl">Payment Method</TabsTrigger>
+          <TabsTrigger value="invoices" className="rounded-xl">Invoices</TabsTrigger>
+          <TabsTrigger value="usage" className="rounded-xl">Usage</TabsTrigger>
         </TabsList>
 
         <TabsContent value="payment">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader><CardTitle>Payment Method</CardTitle><CardDescription>Manage your default payment method for automatic billing</CardDescription></CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between p-4 border rounded-lg">
+              <div className="flex items-center justify-between p-4 border border-border/60 rounded-xl">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-8 bg-gradient-to-r from-blue-600 to-blue-400 rounded flex items-center justify-center"><CreditCard className="w-5 h-5 text-white" /></div>
                   <div>
@@ -218,31 +222,31 @@ export default function Billing() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary">Default</Badge>
-                  <Button variant="outline" size="sm">Update</Button>
-                  <Button variant="ghost" size="sm" className="text-destructive">Remove</Button>
+                  <Badge variant="secondary" className="chip">Default</Badge>
+                  <Button variant="outline" size="sm" className="rounded-xl">Update</Button>
+                  <Button variant="ghost" size="sm" className="rounded-xl text-destructive">Remove</Button>
                 </div>
               </div>
               <Separator className="my-4" />
-              <Button variant="outline" onClick={() => {}}><Plus className="w-4 h-4 mr-2" />Add Payment Method</Button>
+              <Button variant="outline" className="rounded-xl" onClick={() => toast({ title: 'Add payment', description: 'Opening Stripe portal...' })}><Plus className="w-4 h-4 mr-2" />Add Payment Method</Button>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader><CardTitle>Billing Information</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2"><Label>Company Name</Label><Input defaultValue="Acme Corporation" /></div>
-                <div className="space-y-2"><Label>VAT / Tax ID</Label><Input placeholder="Optional" /></div>
-                <div className="space-y-2"><Label>Billing Email</Label><Input type="email" defaultValue="billing@acme.com" /></div>
-                <div className="space-y-2"><Label>Address</Label><textarea className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" rows={3} defaultValue="123 Market St\nSan Francisco, CA 94102\nUSA" /></div>
+                <div className="space-y-2"><Label>Company Name</Label><Input defaultValue="Acme Corporation" className="rounded-xl" /></div>
+                <div className="space-y-2"><Label>VAT / Tax ID</Label><Input placeholder="Optional" className="rounded-xl" /></div>
+                <div className="space-y-2"><Label>Billing Email</Label><Input type="email" defaultValue="billing@acme.com" className="rounded-xl" /></div>
+                <div className="space-y-2"><Label>Address</Label><textarea className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" rows={3} defaultValue="123 Market St\nSan Francisco, CA 94102\nUSA" /></div>
               </div>
-              <Button onClick={() => {}}>Save Changes</Button>
+              <Button className="rounded-xl" onClick={() => toast({ title: 'Saved', description: 'Billing information updated.' })}>Save Changes</Button>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="invoices">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader><CardTitle>Invoice History</CardTitle></CardHeader>
             <CardContent>
               <div className="space-y-4">
@@ -252,18 +256,18 @@ export default function Billing() {
                   { id: 'INV-2024-003', date: 'Apr 1, 2024', amount: '$120.00', status: 'paid', period: 'Mar 2024' },
                   { id: 'INV-2024-004', date: 'Mar 1, 2024', amount: '$0.00', status: 'paid', period: 'Feb 2024 (Free)' },
                 ].map(invoice => (
-                  <div key={invoice.id} className="flex items-center justify-between p-4 border rounded-lg">
+                  <div key={invoice.id} className="flex items-center justify-between p-4 border border-border/60 rounded-xl">
                     <div>
                       <p className="font-medium">{invoice.id}</p>
                       <p className="text-sm text-muted-foreground">{invoice.period} • {invoice.date}</p>
                     </div>
                     <div className="flex items-center gap-4">
                       <span className="font-medium">{invoice.amount}</span>
-                      <Badge variant={invoice.status === 'paid' ? 'success' : 'outline'}>
+                      <Badge variant={invoice.status === 'paid' ? 'success' : 'outline'} className="chip">
                         {invoice.status === 'paid' ? <CheckCircle className="w-3 h-3 mr-1" /> : <AlertCircle className="w-3 h-3 mr-1" />}
                         {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
                       </Badge>
-                      <Button variant="ghost" size="icon" onClick={() => {}}><Download className="w-4 h-4" /></Button>
+                      <Button variant="ghost" size="icon" className="rounded-xl" onClick={() => toast({ title: 'Download', description: `Downloading invoice ${invoice.id}...` })}><Download className="w-4 h-4" /></Button>
                     </div>
                   </div>
                 ))}
@@ -273,7 +277,7 @@ export default function Billing() {
         </TabsContent>
 
         <TabsContent value="usage">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader><CardTitle>Current Period Usage</CardTitle><CardDescription>Track your usage against plan limits</CardDescription></CardHeader>
             <CardContent className="space-y-6">
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -283,13 +287,13 @@ export default function Billing() {
                   { label: 'Search Queries', current: 1247, limit: 'Unlimited', unit: '/month', icon: Search, color: 'text-purple-500' },
                   { label: 'AI Summaries', current: 892, limit: 'Unlimited', unit: '/month', icon: Sparkles, color: 'text-orange-500' },
                 ].map(metric => (
-                  <div className="p-4 border rounded-lg">
+                  <div key={metric.label} className="p-4 border border-border/60 rounded-xl card-hover">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
                         <metric.icon className={cn('w-5 h-5', metric.color)} />
                         <span className="font-medium">{metric.label}</span>
                       </div>
-                      <Badge variant="success">Unlimited</Badge>
+                      <Badge variant="success" className="chip-success">Unlimited</Badge>
                     </div>
                     <div className="text-3xl font-bold">{metric.current.toLocaleString()}</div>
                     <p className="text-sm text-muted-foreground">This period</p>
@@ -307,9 +311,9 @@ export default function Billing() {
                     { name: 'Notion', status: 'pending', lastSync: 'Never', items: 0 },
                     { name: 'GitHub', status: 'error', lastSync: '2 days ago', items: 156 },
                   ].map(integration => (
-                    <div key={integration.name} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div key={integration.name} className="flex items-center justify-between p-3 border border-border/60 rounded-xl card-hover">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded flex items-center justify-center bg-muted">{integration.name.charAt(0)}</div>
+                        <div className="w-8 h-8 rounded-xl flex items-center justify-center bg-muted">{integration.name.charAt(0)}</div>
                         <div>
                           <p className="font-medium">{integration.name}</p>
                           <p className="text-sm text-muted-foreground">{integration.items.toLocaleString()} items • Last sync: {integration.lastSync}</p>
@@ -318,7 +322,7 @@ export default function Billing() {
                       <Badge variant={
                         integration.status === 'synced' ? 'success' :
                         integration.status === 'pending' ? 'secondary' : 'destructive'
-                      }>
+                      } className="chip">
                         {integration.status === 'synced' && <CheckCircle className="w-3 h-3 mr-1" />}
                         {integration.status === 'pending' && <Clock className="w-3 h-3 mr-1" />}
                         {integration.status === 'error' && <AlertCircle className="w-3 h-3 mr-1" />}

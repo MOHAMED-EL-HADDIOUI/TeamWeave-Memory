@@ -19,7 +19,7 @@ const ToastViewport = React.forwardRef<
       className
     )}
     {...props}
-  )
+  />
 ));
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName;
 

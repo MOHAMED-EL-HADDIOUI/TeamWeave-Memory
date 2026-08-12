@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import { prisma } from '@teamweave/db';
+import { Prisma, prisma, generateEncryptionKey, generateInviteToken } from '@teamweave/db';
 import { z } from 'zod';
-import crypto from 'crypto';
+import type { TeamMemberRole } from '@teamweave/core';
 
 const supabaseUrl = process.env.SUPABASE_URL!;
 const supabaseAnonKey = process.env.SUPABASE_ANON_KEY!;
@@ -9,10 +9,6 @@ const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 export const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-
-function generateEncryptionKey(): string {
-  return crypto.randomBytes(32).toString('base64');
-}
 
 export const AuthSchema = z.object({
   email: z.string().email(),
@@ -24,7 +20,7 @@ export const AuthSchema = z.object({
 
 export const LoginSchema = z.object({
   email: z.string().email(),
-  password: z.string(),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
 export const InviteSchema = z.object({
@@ -138,43 +134,60 @@ export async function inviteUser(input: InviteInput, invitedBy: string) {
     data: {
       email: input.email,
       teamId: input.teamId,
-      role: input.role as any,
-      invitedBy,
-      token: data.user?.id || '',
+      role: input.role as TeamMemberRole,
+      token: generateInviteToken(),
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    },
+      inviterId: invitedBy,
+    } as Prisma.InvitationUncheckedCreateInput,
   });
 
   return invitation;
 }
 
 export async function acceptInvitation(token: string) {
-  const invitation = await prisma.invitation.findUnique({
-    where: { token },
-    include: { team: true },
-  });
-
-  if (!invitation || invitation.expiresAt < new Date() || invitation.acceptedAt) {
-    throw new Error('Invalid or expired invitation');
-  }
-
   const session = await getSession();
   if (!session) throw new Error('No active session');
 
-  await prisma.teamMember.create({
-    data: {
-      teamId: invitation.teamId,
-      userId: session.user.id,
-      role: invitation.role,
-    },
-  });
+  // Use transaction to prevent race conditions
+  return prisma.$transaction(async (tx) => {
+    const invitation = await tx.invitation.findUnique({
+      where: { token },
+      include: { team: true },
+    });
 
-  await prisma.invitation.update({
-    where: { id: invitation.id },
-    data: { acceptedAt: new Date() },
-  });
+    if (!invitation || invitation.expiresAt < new Date() || invitation.acceptedAt) {
+      throw new Error('Invalid or expired invitation');
+    }
 
-  return invitation.team;
+    // Check if user is already a member
+    const existingMember = await tx.teamMember.findUnique({
+      where: { userId_teamId: { userId: session.user.id, teamId: invitation.teamId } },
+    });
+
+    if (existingMember) {
+      // Already a member, just mark invitation as accepted
+      await tx.invitation.update({
+        where: { id: invitation.id },
+        data: { acceptedAt: new Date() },
+      });
+      return invitation.team;
+    }
+
+    await tx.teamMember.create({
+      data: {
+        teamId: invitation.teamId,
+        userId: session.user.id,
+        role: invitation.role,
+      },
+    });
+
+    await tx.invitation.update({
+      where: { id: invitation.id },
+      data: { acceptedAt: new Date() },
+    });
+
+    return invitation.team;
+  });
 }
 
 export async function getUserTeams(userId: string) {
@@ -201,14 +214,14 @@ export async function getTeamMembers(teamId: string) {
 
 export async function updateMemberRole(teamId: string, userId: string, role: string) {
   return prisma.teamMember.update({
-    where: { teamId_userId: { teamId, userId } },
-    data: { role: role as any },
+    where: { userId_teamId: { userId, teamId } },
+    data: { role: role as TeamMemberRole },
   });
 }
 
 export async function removeMember(teamId: string, userId: string) {
   return prisma.teamMember.delete({
-    where: { teamId_userId: { teamId, userId } },
+    where: { userId_teamId: { userId, teamId } },
   });
 }
 
@@ -224,12 +237,8 @@ export async function getTeamBySlug(slug: string) {
 export async function updateTeamSettings(teamId: string, settings: Record<string, unknown>) {
   return prisma.team.update({
     where: { id: teamId },
-    data: { settings: { ...settings } as any },
+    data: { settings: settings as Prisma.JsonObject },
   });
-}
-
-function generateEncryptionKey(): string {
-  return require('crypto').randomBytes(32).toString('base64');
 }
 
 export function createAuthMiddleware() {
@@ -251,22 +260,27 @@ export function createAuthMiddleware() {
 
     if (teamId) {
       const membership = await prisma.teamMember.findUnique({
-        where: { teamId_userId: { teamId, userId: user.id } },
+        where: { userId_teamId: { userId: user.id, teamId } },
         include: { team: true },
       });
       team = membership?.team || null;
     }
 
-    else {
-    
     return { user, team };
   };
 }
 
+interface TeamMember {
+  id: string;
+  userId: string;
+  teamId: string;
+  role: TeamMemberRole;
+}
+
 export function verifyTeamAccess(userId: string, teamId: string, requiredRoles: string[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER']) {
   return prisma.teamMember.findUnique({
-    where: { teamId_userId: { teamId, userId } },
-  }).then(member => {
+    where: { userId_teamId: { userId, teamId } },
+  }).then((member: TeamMember | null) => {
     if (member && requiredRoles.includes(member.role)) {
       return member;
     }

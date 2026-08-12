@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { hashValue, generateEncryptionKey, generateInviteToken } from './src/crypto';
+import { hashValue, generateEncryptionKey, generateInviteToken } from '../src/crypto';
 
 const prisma = new PrismaClient();
 
@@ -111,31 +111,31 @@ async function main() {
 
   // Create team members
   await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId: team.id, userId: sarah.id } },
+    where: { userId_teamId: { teamId: team.id, userId: sarah.id } },
     update: {},
     create: { teamId: team.id, userId: sarah.id, role: 'OWNER' },
   });
 
   await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId: team.id, userId: mike.id } },
+    where: { userId_teamId: { teamId: team.id, userId: mike.id } },
     update: {},
     create: { teamId: team.id, userId: mike.id, role: 'ADMIN' },
   });
 
   await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId: team.id, userId: alex.id } },
+    where: { userId_teamId: { teamId: team.id, userId: alex.id } },
     update: {},
     create: { teamId: team.id, userId: alex.id, role: 'MEMBER' },
   });
 
   await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId: team.id, userId: jordan.id } },
+    where: { userId_teamId: { teamId: team.id, userId: jordan.id } },
     update: {},
     create: { teamId: team.id, userId: jordan.id, role: 'MEMBER' },
   });
 
   await prisma.teamMember.upsert({
-    where: { teamId_userId: { teamId: team.id, userId: taylor.id } },
+    where: { userId_teamId: { teamId: team.id, userId: taylor.id } },
     update: {},
     create: { teamId: team.id, userId: taylor.id, role: 'VIEWER' },
   });
@@ -804,9 +804,9 @@ Scaling:
     { teamId: team.id, userId: sarah.id, action: 'LOGIN' as const, resourceType: 'Session', resourceId: 'sess-1', ipAddress: '192.168.1.1', userAgent: 'Mozilla/5.0...' },
     { teamId: team.id, userId: sarah.id, action: 'CREATE' as const, resourceType: 'Memory', resourceId: memories[0].sourceId, newData: { title: memories[0].title }, ipAddress: '192.168.1.1' },
     { teamId: team.id, userId: mike.id, action: 'CREATE' as const, resourceType: 'Memory', resourceId: memories[1].sourceId, newData: { title: memories[1].title }, ipAddress: '192.168.1.2' },
-    { teamId: team.id, userId: alex.id, action: 'SEARCH' as const, resourceType: 'Search', resourceId: 'search-1', newData: { query: 'budget planning', results: 5 }, ipAddress: '192.168.1.3' },
+    { teamId: team.id, userId: alex.id, action: 'READ' as const, resourceType: 'Search', resourceId: 'search-1', newData: { query: 'budget planning', results: 5 }, ipAddress: '192.168.1.3' },
     { teamId: team.id, userId: sarah.id, action: 'INTEGRATION_SYNC' as const, resourceType: 'Integration', resourceId: '1', newData: { type: 'SLACK', itemsSynced: 47 }, ipAddress: '192.168.1.1' },
-    { teamId: team.id, userId: mike.id, action: 'EXPORT_DATA' as const, resourceType: 'Export', resourceId: 'exp-1', newData: { format: 'JSON', count: 1234 }, ipAddress: '192.168.1.2' },
+    { teamId: team.id, userId: mike.id, action: 'EXPORT' as const, resourceType: 'Export', resourceId: 'exp-1', newData: { format: 'JSON', count: 1234 }, ipAddress: '192.168.1.2' },
   ];
 
   for (const log of auditLogs) {

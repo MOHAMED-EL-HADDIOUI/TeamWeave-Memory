@@ -1,22 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useElectron } from '../context/ElectronContext';
 import {
-  LayoutDashboard, Search, Database, GitBranch, Bell, Zap, Users, Shield, Settings, CreditCard, ChevronLeft, ChevronRight, Brain, LogOut, Sun, Moon, Monitor, Plus, Download, Upload, RefreshCw, Filter, MoreVertical, CheckCircle, AlertCircle, Wifi, WifiOff
+  LayoutDashboard, Search, Database, GitBranch, Bell, Zap, Users, Shield, Settings, CreditCard,
+  ChevronLeft, ChevronRight, Brain, LogOut, Moon, Sun, Monitor, Plus, ChevronDown, Sparkles,
+  Command, MessageSquare, Mail, FileText
 } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { Logo } from '@/components/Logo';
+import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from './ui/dropdown-menu';
-import { Badge } from './ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Input } from './ui/input';
+import { Avatar, AvatarFallback } from './ui/avatar';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from './ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
-import { Switch } from './ui/switch';
-import { Label } from './ui/label';
-import { Separator } from './ui/separator';
-import { ScrollArea } from './ui/scroll-area';
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -38,53 +33,62 @@ export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
 
-  const handleMenuAction = (action: string) => {
-    switch (action) {
-      case 'new-memory':
-        navigate('/memories/new');
-        break;
-      case 'search':
-        navigate('/search');
-        break;
-      case 'settings':
-        navigate('/settings');
-        break;
-    }
-  };
+  // Cmd+K keyboard shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); navigate('/search'); }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [navigate]);
+
+  // Theme setup
+  useEffect(() => {
+    const saved = (localStorage.getItem('theme') as 'light' | 'dark' | 'system') || 'system';
+    setTheme(saved);
+    const root = document.documentElement;
+    if (saved === 'system') root.classList.add(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    else root.classList.add(saved);
+    return () => { root.classList.remove('light', 'dark'); };
+  }, []);
 
   if (!isReady) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-primary border-t-transparent" />
+        <Logo size="md" />
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen w-screen bg-background">
-      <aside
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 w-64 bg-background border-r border-border transition-all duration-300 flex flex-col',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        )}
-      >
+    <div className="flex h-screen w-screen bg-background overflow-hidden">
+      {/* Skip link */}
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:p-4 focus:bg-background focus:border focus:border-border">
+        Skip to main content
+      </a>
+
+      {/* Sidebar */}
+      <aside className={cn(
+        'fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border/60 transition-all duration-300 flex flex-col',
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0 lg:w-16'
+      )}>
         <div className="flex h-full flex-col">
-          <div className="flex h-16 items-center justify-between px-4 border-b border-border lg:justify-start lg:gap-4">
-            <button
-              className="lg:hidden p-2 rounded-lg hover:bg-muted"
-              onClick={() => setSidebarOpen(false)}
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-            <NavLink to="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <Brain className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-xl hidden lg:block">TeamWeave Memory</span>
+          {/* Logo */}
+          <div className="flex h-16 items-center justify-between px-4 border-b border-border/50">
+            <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
+              <Logo size="sm" />
+              <span className={cn('font-bold text-sm truncate', !sidebarOpen && 'lg:hidden')}>TeamWeave</span>
             </NavLink>
+            <button className="hidden lg:flex p-1.5 rounded-lg hover:bg-muted transition-colors" onClick={() => setSidebarOpen(!sidebarOpen)}>
+              <ChevronLeft className={cn('w-4 h-4 text-muted-foreground transition-transform', !sidebarOpen && 'rotate-180')} />
+            </button>
+            <button className="lg:hidden p-1.5 rounded-lg hover:bg-muted" onClick={() => setSidebarOpen(false)}>
+              <ChevronLeft className="w-4 h-4" />
+            </button>
           </div>
 
-          <nav className="flex-1 p-4 space-y-1 overflow-y-auto" role="navigation" aria-label="Main navigation">
+          {/* Navigation */}
+          <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto overflow-x-hidden" role="navigation" aria-label="Main navigation">
             {navigation.map((item) => {
               const isActive = location.pathname === item.href || (item.href !== '/' && location.pathname.startsWith(item.href));
               return (
@@ -93,7 +97,7 @@ export default function Layout() {
                     <NavLink
                       to={item.href}
                       className={cn(
-                        'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
                         isActive
                           ? 'bg-primary/10 text-primary dark:bg-primary/20'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -101,10 +105,10 @@ export default function Layout() {
                       aria-current={isActive ? 'page' : undefined}
                     >
                       <item.icon className="w-5 h-5 flex-shrink-0" />
-                      <span className="truncate">{item.name}</span>
+                      <span className={cn('truncate', !sidebarOpen && 'lg:hidden')}>{item.name}</span>
                     </NavLink>
                   </TooltipTrigger>
-                  <TooltipContent side="right" align="center">
+                  <TooltipContent side="right" align="center" className={sidebarOpen ? 'hidden' : ''}>
                     <p>{item.name}</p>
                   </TooltipContent>
                 </Tooltip>
@@ -112,102 +116,79 @@ export default function Layout() {
             })}
           </nav>
 
-          <div className="p-4 border-t border-border space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Account</span>
-            </div>
-            <div className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted transition-colors cursor-pointer"
+          {/* Account Section */}
+          <div className={cn('p-3 border-t border-border/50', !sidebarOpen && 'lg:p-2')}>
+            <div className={cn('flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-muted transition-colors cursor-pointer', !sidebarOpen && 'lg:justify-center lg:px-0')}
               onClick={() => navigate('/settings')}>
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs">SC</AvatarFallback>
-              </Avatar>
-              <div className="flex-1 min-w-0">
+              <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center flex-shrink-0 shadow-sm">
+                <span className="text-xs font-bold text-white">SC</span>
+              </div>
+              <div className={cn('flex-1 min-w-0', !sidebarOpen && 'lg:hidden')}>
                 <p className="text-sm font-medium truncate">Sarah Chen</p>
                 <p className="text-xs text-muted-foreground truncate">sarah@company.com</p>
               </div>
             </div>
-            <Button variant="ghost" className="w-full justify-start gap-2 text-destructive" onClick={() => navigate('/auth/signout')}>
-              <LogOut className="w-4 h-4" />
-              Sign out
+            <Button variant="ghost" className={cn('w-full justify-start gap-2 text-muted-foreground mt-1 h-9 rounded-xl', !sidebarOpen && 'lg:justify-center lg:px-0')} onClick={() => navigate('/login')}>
+              <LogOut className="w-4 h-4 flex-shrink-0" />
+              <span className={cn(!sidebarOpen && 'lg:hidden')}>Sign out</span>
             </Button>
           </div>
         </div>
       </aside>
 
+      {/* Mobile overlay */}
       {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
+        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
       )}
 
-      <div className={cn('lg:pl-64 flex-1 flex flex-col min-w-0', sidebarOpen ? 'pl-64' : 'pl-0 lg:pl-64')}>
-        <header className="sticky top-0 z-40 h-16 bg-background/80 backdrop-blur-sm border-b border-border">
+      {/* Main Content */}
+      <div className={cn('flex-1 flex flex-col min-w-0 transition-all duration-300', sidebarOpen ? 'lg:pl-64' : 'lg:pl-16')}>
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 h-16 bg-background/80 backdrop-blur-xl border-b border-border/50 flex-shrink-0">
           <div className="flex h-full items-center justify-between px-4 sm:px-6">
-            <button
-              className="lg:hidden p-2 rounded-lg hover:bg-muted"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open menu"
-            >
+            <button className="lg:hidden p-2 rounded-lg hover:bg-muted" onClick={() => setSidebarOpen(true)} aria-label="Open menu">
               <ChevronRight className="w-5 h-5" />
             </button>
 
+            {/* Search bar */}
             <div className="flex-1 max-w-xl mx-4 lg:mx-0">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <input
-                  type="search"
-                  placeholder="Search memories... (⌘K)"
-                  className="w-full pl-10 pr-4 py-2 bg-muted border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
-                  aria-label="Search memories"
-                />
+              <div className="relative group" onClick={() => navigate('/search')}>
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+                <div className="w-full pl-10 pr-4 py-2 bg-muted/50 border border-border/60 rounded-xl text-sm text-muted-foreground cursor-pointer hover:bg-muted hover:border-border transition-all">
+                  Search memories...
+                </div>
+                <kbd className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 bg-background border rounded-md text-[10px] text-muted-foreground font-mono">
+                  <Command className="w-3 h-3" />K
+                </kbd>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 lg:gap-4">
+            {/* Right actions */}
+            <div className="flex items-center gap-2">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="relative">
-                    <Bell className="w-5 h-5" />
-                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">3</span>
+                  <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl relative">
+                    <Bell className="w-4 h-4" />
+                    <span className="absolute top-2 right-2 w-2 h-2 bg-destructive rounded-full" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" align="end">
-                  <p>Notifications</p>
-                </TooltipContent>
+                <TooltipContent side="bottom" align="end"><p>Notifications</p></TooltipContent>
               </Tooltip>
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="relative h-10 w-10 rounded-full">
-                    <Avatar className="h-10 w-10">
-                      <AvatarFallback className="bg-primary/10 text-primary">SC</AvatarFallback>
-                    </Avatar>
+                  <Button variant="ghost" className="relative h-9 w-9 rounded-xl p-0">
+                    <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-sm font-semibold text-white shadow-sm">SC</div>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-56" align="end" forceMount>
-                  <div className="px-2 py-1">
-                    <p className="text-sm font-medium">Sarah Chen</p>
-                    <p className="text-xs text-muted-foreground truncate">sarah@company.com</p>
-                  </div>
+                  <div className="px-3 py-2"><p className="text-sm font-medium">Sarah Chen</p><p className="text-xs text-muted-foreground">sarah@company.com</p></div>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <NavLink to="/settings" className="flex w-full items-center gap-2">
-                      <Settings className="w-4 h-4" />
-                      Settings
-                    </NavLink>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <NavLink to="/security" className="flex w-full items-center gap-2">
-                      <Shield className="w-4 h-4" />
-                      Security
-                    </NavLink>
-                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/settings')}><Settings className="w-4 h-4 mr-2" />Settings</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/security')}><Shield className="w-4 h-4 mr-2" />Security</DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => navigate('/auth/signout')}>
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Sign out
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => navigate('/login')}>
+                    <LogOut className="w-4 h-4 mr-2" />Sign out
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -215,7 +196,8 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-auto" id="main-content">
+        {/* Page Content */}
+        <main className="flex-1 p-6 sm:p-8 lg:p-10 overflow-auto" id="main-content">
           <Outlet />
         </main>
       </div>

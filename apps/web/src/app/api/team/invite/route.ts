@@ -1,26 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@teamweave/db';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { Prisma, prisma } from '@teamweave/db';
+import { auth } from '@/lib/auth';
+
 import { generateInviteToken } from '@teamweave/db';
+import { sanitizeError } from '@teamweave/core';
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const body = await request.json();
-    const { email, role, teamId } = body;
+    const { email, role } = body;
 
-    const targetTeamId = teamId || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const targetTeamId = session.user.defaultTeamId;
     if (!targetTeamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId: targetTeamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId: targetTeamId, userId: session.user.id } },
     });
 
     if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
     const existingMember = await prisma.user.findUnique({ where: { email } });
     if (existingMember) {
       const existingMembership = await prisma.teamMember.findUnique({
-        where: { teamId_userId: { teamId: targetTeamId, userId: existingMember.id } },
+        where: { userId_teamId: { teamId: targetTeamId, userId: existingMember.id } },
       });
       if (existingMembership) {
         return NextResponse.json({ error: 'User is already a member' }, { status: 400 });
@@ -43,9 +45,9 @@ export async function POST(request: NextRequest) {
         teamId: targetTeamId,
         role: role || 'MEMBER',
         token: generateInviteToken(),
-        invitedBy: session.user.id,
+        inviterId: session.user.id!,
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
+      } as Prisma.InvitationUncheckedCreateInput,
     });
 
     // TODO: Send invitation email via Resend/SendGrid
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ invitation }, { status: 201 });
   } catch (error) {
-    console.error('POST /api/team/invite error:', error);
+    console.error('POST /api/team/invite error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

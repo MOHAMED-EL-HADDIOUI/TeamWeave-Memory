@@ -1,5 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from './client';
-import { AuditAction } from '@prisma/client';
+import type { AuditAction } from '@prisma/client';
 
 export interface AuditLogEntry {
   teamId: string;
@@ -22,11 +23,11 @@ export async function logAudit(entry: AuditLogEntry): Promise<void> {
       action: entry.action,
       resourceType: entry.resourceType,
       resourceId: entry.resourceId,
-      oldData: entry.oldData,
-      newData: entry.newData,
+      oldData: entry.oldData as Prisma.InputJsonValue | undefined,
+      newData: entry.newData as Prisma.InputJsonValue | undefined,
       ipAddress: entry.ipAddress,
       userAgent: entry.userAgent,
-      metadata: entry.metadata,
+      metadata: (entry.metadata || {}) as Prisma.InputJsonValue,
     },
   });
 }
@@ -68,8 +69,9 @@ export async function getAuditLogs(
 export async function exportAuditLogs(
   teamId: string,
   dateFrom: Date,
-  dateTo: Date
+  dateTo: Date,
+  limit: number = 10000
 ): Promise<string> {
-  const logs = await getAuditLogs(teamId, { dateFrom, dateTo, limit: 10000 });
+  const logs = await getAuditLogs(teamId, { dateFrom, dateTo, limit: Math.min(limit, 50000) });
   return JSON.stringify(logs, null, 2);
 }

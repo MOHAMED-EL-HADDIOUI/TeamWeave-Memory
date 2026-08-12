@@ -1,15 +1,15 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Search, Plus, Minus, RotateCcw, Download, Share2, Settings, Filter, X, Brain, Users, FileText, MessageSquare, Mail, Link2, Trash2, Edit, Eye, EyeOff, MoreVertical } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from './ui/dropdown-menu';
-import { Badge } from './ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from './ui/dialog';
-import { Textarea } from './ui/textarea';
-import { Label } from './ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { cn } from '../lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 const mockNodes = [
   { id: '1', type: 'Project', label: 'TeamWeave Memory', x: 400, y: 200, size: 40, color: '#0ea5e9' },
@@ -81,9 +81,11 @@ export default function KnowledgeGraph() {
   const types = ['all', 'Person', 'Project', 'Topic', 'Document', 'Decision', 'Integration', 'Task', 'Organization', 'Event', 'Technology'];
 
   const filteredNodes = filterType === 'all' ? nodes : nodes.filter(n => n.type === filterType);
-  const filteredEdges = edges.filter(e => 
+  const filteredEdges = edges.filter(e =>
     filteredNodes.some(n => n.id === e.source) && filteredNodes.some(n => n.id === e.target)
   );
+
+  const SelectedIcon = selectedNode ? (typeIcons[selectedNode.type] || FileText) : FileText;
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
@@ -151,9 +153,9 @@ export default function KnowledgeGraph() {
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="gap-2"><Filter className="w-4 h-4" /> Filter: {filterType === 'all' ? 'All Types' : filterType}</Button>
+              <Button variant="outline" className="gap-2 rounded-xl"><Filter className="w-4 h-4" /> Filter: {filterType === 'all' ? 'All Types' : filterType}</Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-48 rounded-xl">
               <DropdownMenuLabel>Node Types</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {types.map(type => (
@@ -165,36 +167,37 @@ export default function KnowledgeGraph() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <Button variant="outline" size="icon" onClick={handleZoomIn}><Plus className="w-4 h-4" /></Button>
-          <Button variant="outline" size="icon" onClick={handleZoomOut}><Minus className="w-4 h-4" /></Button>
-          <Button variant="outline" size="icon" onClick={handleResetView}><RotateCcw className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" className="rounded-xl" onClick={handleZoomIn}><Plus className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" className="rounded-xl" onClick={handleZoomOut}><Minus className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" className="rounded-xl" onClick={handleResetView}><RotateCcw className="w-4 h-4" /></Button>
 
           <Dialog open={isCreating} onOpenChange={setIsCreating}>
-            <DialogTrigger asChild><Button><Plus className="w-4 h-4 mr-2" /> Add Node</Button></DialogTrigger>
-            <DialogContent>
+            <DialogTrigger asChild><Button className="rounded-xl"><Plus className="w-4 h-4 mr-2" /> Add Node</Button></DialogTrigger>
+            <DialogContent className="rounded-2xl">
               <DialogHeader><DialogTitle>Add New Node</DialogTitle><DialogDescription>Create a new entity in the knowledge graph</DialogDescription></DialogHeader>
               <form onSubmit={e => { e.preventDefault(); createNode(); }} className="space-y-4">
-                <div className="space-y-2"><Label htmlFor="label">Label</Label><Input id="label" value={newNode.label} onChange={e => setNewNode({...newNode, label: e.target.value})} placeholder="Node name" autoFocus /></div>
-                <div className="space-y-2"><Label htmlFor="type">Type</Label><Select value={newNode.type} onValueChange={v => setNewNode({...newNode, type: v})}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.keys(typeColors).map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>
-                <DialogFooter><Button type="button" variant="outline" onClick={() => setIsCreating(false)}>Cancel</Button><Button type="submit">Create Node</Button></DialogFooter>
+                <div className="space-y-2"><Label htmlFor="label">Label</Label><Input id="label" value={newNode.label} onChange={e => setNewNode({...newNode, label: e.target.value})} placeholder="Node name" autoFocus className="rounded-xl" /></div>
+                <div className="space-y-2"><Label htmlFor="type">Type</Label><Select value={newNode.type} onValueChange={v => setNewNode({...newNode, type: v})}><SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{Object.keys(typeColors).map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent></Select></div>
+                <DialogFooter><Button type="button" variant="outline" className="rounded-xl" onClick={() => setIsCreating(false)}>Cancel</Button><Button type="submit" className="rounded-xl">Create Node</Button></DialogFooter>
               </form>
-            </DialogContent          </Dialog>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
-      <div className="flex-1 relative overflow-hidden border border-border rounded-lg bg-background" ref={containerRef} onWheel={handleWheel} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} onClick={handleBackgroundClick}>
-        <svg ref={svgRef={svgRef} className="w-full h-full" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}>
+      <div className="flex-1 relative overflow-hidden border border-border/60 rounded-2xl bg-background bg-grid before:absolute before:inset-0 before:bg-noise before:opacity-[0.03] before:pointer-events-none" ref={containerRef} onWheel={handleWheel} onMouseDown={handleMouseDown} onMouseMove={handleMouseMove} onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} onClick={handleBackgroundClick}>
+        <svg ref={svgRef} className="w-full h-full relative z-0" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}>
           <defs>
             <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
               <polygon points="0 0, 10 3.5, 0 7" fill="#9ca3af" />
             </marker>
           </defs>
-          
+
           {filteredEdges.map(edge => {
             const sourceNode = nodes.find(n => n.id === edge.source);
             const targetNode = nodes.find(n => n.id === edge.target);
             if (!sourceNode || !targetNode) return null;
-            
+
             return (
               <line
                 key={edge.id}
@@ -213,7 +216,7 @@ export default function KnowledgeGraph() {
           {filteredNodes.map(node => {
             const Icon = typeIcons[node.type] || FileText;
             const isSelected = selectedNode?.id === node.id;
-            
+
             return (
               <g key={node.id} onClick={e => handleNodeClick(node, e)} style={{ cursor: 'pointer' }}>
                 <circle
@@ -224,7 +227,7 @@ export default function KnowledgeGraph() {
                   stroke={isSelected ? '#0ea5e9' : 'transparent'}
                   strokeWidth={isSelected ? 3 / zoom : 0}
                   filter="drop-shadow(0 2px 4px rgba(0,0,0,0.1))"
-                  transition="all 0.2s"
+                  style={{ transition: 'all 0.2s' }}
                 />
                 {showLabels && (
                   <text
@@ -255,11 +258,11 @@ export default function KnowledgeGraph() {
         </svg>
 
         {selectedNode && (
-          <div className="absolute bottom-4 right-4 bg-background border border-border rounded-lg shadow-lg p-4 min-w-[250px] max-w-[350px] z-10">
+          <div className="absolute bottom-4 right-4 bg-background border border-border/60 rounded-2xl shadow-lg p-5 min-w-[250px] max-w-[350px] z-10 animate-fade-in-up">
             <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', `bg-[${selectedNode.color}]`)}>
-                  <typeIcons[selectedNode.type] className="w-5 h-5 text-white" />
+              <div className="flex items-center gap-3">
+                <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ring-1', `bg-[${selectedNode.color}] ring-[${selectedNode.color}]/30`)}>
+                  <SelectedIcon className="w-5 h-5 text-white" />
                 </div>
                 <div>
                   <h4 className="font-semibold">{selectedNode.label}</h4>
@@ -271,26 +274,28 @@ export default function KnowledgeGraph() {
             <div className="space-y-2 text-sm">
               <p className="text-muted-foreground">Connected to {edges.filter(e => e.source === selectedNode.id || e.target === selectedNode.id).length} other nodes</p>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1"><Edit className="w-4 h-4 mr-1" />Edit</Button>
-                <Button variant="outline" size="sm" className="flex-1"><Eye className="w-4 h-4 mr-1" />Focus</Button>
+                <Button variant="outline" size="sm" className="flex-1 rounded-xl"><Edit className="w-4 h-4 mr-1" />Edit</Button>
+                <Button variant="outline" size="sm" className="flex-1 rounded-xl"><Eye className="w-4 h-4 mr-1" />Focus</Button>
               </div>
             </div>
           </div>
         )}
 
-        <div className="absolute top-4 left-4 bg-background/80 backdrop-blur-sm border border-border rounded-lg p-2">
-          <Button variant="ghost" size="icon" onClick={handleZoomIn} title="Zoom In"><Plus className="w-4 h-4" /></Button>
-          <Button variant="ghost" size="icon" onClick={handleZoomOut} title="Zoom Out"><Minus className="w-4 h-4" /></Button>
-          <Button variant="ghost" size="icon" onClick={handleResetView} title="Reset View"><RotateCcw className="w-4 h-4" /></Button>
+        <div className="absolute top-4 left-4 bg-background/80 backdrop-blur-sm border border-border/60 rounded-xl p-1.5 flex flex-col gap-1">
+          <Button variant="ghost" size="icon" className="rounded-lg hover:-translate-y-0.5 transition-transform" onClick={handleZoomIn} title="Zoom In"><Plus className="w-4 h-4" /></Button>
+          <Button variant="ghost" size="icon" className="rounded-lg hover:-translate-y-0.5 transition-transform" onClick={handleZoomOut} title="Zoom Out"><Minus className="w-4 h-4" /></Button>
+          <Button variant="ghost" size="icon" className="rounded-lg hover:-translate-y-0.5 transition-transform" onClick={handleResetView} title="Reset View"><RotateCcw className="w-4 h-4" /></Button>
         </div>
 
-        <div className="absolute bottom-4 left-4 bg-background/80 backdrop-blur-sm border border-border rounded-lg p-3">
+        <div className="absolute bottom-4 left-4 bg-background/80 backdrop-blur-sm border border-border/60 rounded-xl p-3">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>Zoom: {Math.round(zoom * 100)}%</span>
-            <span>Nodes: {filteredNodes.length}</span>
-            <span>Edges: {filteredEdges.length}</span>
+            <span className="text-border/40">|</span>
+            <span>{filteredNodes.length} nodes</span>
+            <span className="text-border/40">|</span>
+            <span>{filteredEdges.length} edges</span>
           </div>
-          <label className="flex items-center gap-2 mt-2 text-sm">
+          <label className="flex items-center gap-2 mt-2 text-sm cursor-pointer">
             <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} className="rounded border-input" />
             Show Labels
           </label>

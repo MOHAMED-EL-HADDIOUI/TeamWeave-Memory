@@ -22,9 +22,11 @@
     "db:studio": "npm run db:studio --workspace=packages/db"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
+    "eslint-config-prettier": "^10.1.8",
     "turbo": "^2.0.0",
     "typescript": "^5.5.0",
-    "@types/node": "^22.0.0"
+    "vitest": "^4.1.10"
   },
   "engines": {
     "node": ">=20.0.0"

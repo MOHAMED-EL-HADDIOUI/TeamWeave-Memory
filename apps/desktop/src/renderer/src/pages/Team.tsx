@@ -1,18 +1,18 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Plus, Search, Filter, MoreVertical, Edit, Trash2, Loader2, User, Shield, Crown, Mail, Key, Bell, Eye, EyeOff, Activity, LogOut, Send, X, Check, AlertTriangle, Users, Download, Settings, ShieldCheck, Globe, Lock, Unlock, Calendar, RefreshCw, Send as SendIcon } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from './ui/dropdown-menu';
-import { Badge } from './ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from './ui/dialog';
-import { Textarea } from './ui/textarea';
-import { Label } from './ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { cn } from '../lib/utils';
+import { Plus, Search, SlidersHorizontal, MoreVertical, Edit, Trash2, Loader2, User, Shield, Crown, Mail, Key, Bell, Eye, EyeOff, Activity, LogOut, Send, X, Check, AlertTriangle, Users, Download, Settings, ShieldCheck, Globe, Lock, Unlock, Calendar, RefreshCw, Send as SendIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { cn } from '@/lib/utils';
 
 const mockMembers = [
   { id: '1', userId: 'u1', name: 'Sarah Chen', email: 'sarah@company.com', avatar: '', role: 'OWNER', joinedAt: '2024-01-15', lastActive: '2h ago', status: 'active' },
@@ -105,48 +105,56 @@ export default function Team() {
           <p className="text-muted-foreground">Manage team members, roles, and invitations</p>
         </div>
         <Dialog open={isInviting} onOpenChange={setIsInviting}>
-          <DialogTrigger asChild><Button size="lg"><Plus className="w-4 h-4 mr-2" /> Invite Member</Button></DialogTrigger>
-          <DialogContent className="max-w-md">
+          <DialogTrigger asChild><Button size="lg" className="rounded-xl"><Plus className="w-4 h-4 mr-2" /> Invite Member</Button></DialogTrigger>
+          <DialogContent className="max-w-md rounded-2xl">
             <DialogHeader><DialogTitle>Invite Team Member</DialogTitle><DialogDescription>Send an invitation email to add a new member to your team</DialogDescription></DialogHeader>
             <form onSubmit={e => { e.preventDefault(); inviteMutation.mutate(inviteData); }} className="space-y-4">
-              <div className="space-y-2"><Label htmlFor="email">Email Address</Label><Input id="email" type="email" value={inviteData.email} onChange={e => setInviteData({...inviteData, email: e.target.value})} placeholder="colleague@company.com" autoFocus /></div>
-              <div className="space-y-2"><Label htmlFor="role">Role</Label><Select value={inviteData.role} onValueChange={v => setInviteData({...inviteData, role: v})}><SelectTrigger><SelectValue placeholder="Select role" /></SelectTrigger><SelectContent>{roleOptions.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-2"><Label htmlFor="message">Personal Message (optional)</Label><Textarea id="message" value={inviteData.message} onChange={e => setInviteData({...inviteData, message: e.target.value})} placeholder="Add a personal note..." rows={3} /></div>
-              <DialogFooter><Button type="button" variant="outline" onClick={() => setIsInviting(false)}>Cancel</Button><Button type="submit" disabled={inviteMutation.isPending || !inviteData.email}>{inviteMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : 'Send Invitation'}</Button></DialogFooter>
+              <div className="space-y-2"><Label htmlFor="email">Email Address</Label><Input id="email" type="email" value={inviteData.email} onChange={e => setInviteData({...inviteData, email: e.target.value})} placeholder="colleague@company.com" autoFocus className="rounded-xl" /></div>
+              <div className="space-y-2"><Label htmlFor="role">Role</Label><Select value={inviteData.role} onValueChange={v => setInviteData({...inviteData, role: v})}><SelectTrigger className="rounded-xl"><SelectValue placeholder="Select role" /></SelectTrigger><SelectContent>{roleOptions.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent></Select></div>
+              <div className="space-y-2"><Label htmlFor="message">Personal Message (optional)</Label><Textarea id="message" value={inviteData.message} onChange={e => setInviteData({...inviteData, message: e.target.value})} placeholder="Add a personal note..." rows={3} className="rounded-xl" /></div>
+              <DialogFooter><Button type="button" variant="outline" className="rounded-xl" onClick={() => setIsInviting(false)}>Cancel</Button><Button type="submit" className="rounded-xl" disabled={inviteMutation.isPending || !inviteData.email}>{inviteMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : 'Send Invitation'}</Button></DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
       </div>
 
       <Tabs defaultValue="members" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="members">Members ({mockMembers.length})</TabsTrigger>
-          <TabsTrigger value="invitations">Invitations ({pendingInvites.length})</TabsTrigger>
+        <TabsList className="rounded-2xl p-1 grid w-full grid-cols-2">
+          <TabsTrigger value="members" className="rounded-xl">Members ({mockMembers.length})</TabsTrigger>
+          <TabsTrigger value="invitations" className="rounded-xl">Invitations ({pendingInvites.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="members">
           <div className="flex flex-col sm:flex-row gap-4 mb-6">
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" /><Input placeholder="Search members..." value={query} onChange={e => setQuery(e.target.value)} className="pl-11" /></div>
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2"><Filter className="w-4 h-4" /> Role: {filterRole === 'all' ? 'All' : filterRole}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Filter by Role</DropdownMenuLabel><DropdownMenuSeparator />{['all', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER'].map(r => <DropdownMenuItem key={r} onClick={() => setFilterRole(r)}>{r === 'all' ? 'All Roles' : r}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2"><Filter className="w-4 h-4" /> Status: {filterStatus === 'all' ? 'All' : filterStatus}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Filter by Status</DropdownMenuLabel><DropdownMenuSeparator />{['all', 'active', 'away', 'inactive'].map(s => <DropdownMenuItem key={s} onClick={() => setFilterStatus(s)}>{s === 'all' ? 'All Statuses' : s.charAt(0).toUpperCase() + s.slice(1)}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
+            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2 rounded-xl"><SlidersHorizontal className="w-4 h-4" /> Role: {filterRole === 'all' ? 'All' : filterRole}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Filter by Role</DropdownMenuLabel><DropdownMenuSeparator />{['all', 'OWNER', 'ADMIN', 'MEMBER', 'VIEWER'].map(r => <DropdownMenuItem key={r} onClick={() => setFilterRole(r)}>{r === 'all' ? 'All Roles' : r}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
+            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2 rounded-xl"><SlidersHorizontal className="w-4 h-4" /> Status: {filterStatus === 'all' ? 'All' : filterStatus}</Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Filter by Status</DropdownMenuLabel><DropdownMenuSeparator />{['all', 'active', 'away', 'inactive'].map(s => <DropdownMenuItem key={s} onClick={() => setFilterStatus(s)}>{s === 'all' ? 'All Statuses' : s.charAt(0).toUpperCase() + s.slice(1)}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
           </div>
 
           {members && members.length > 0 ? (
             <div className="space-y-4">
-              {members.map(member => {
+              {members.map((member, idx) => {
                 const roleBadge = getRoleBadge(member.role);
                 const statusBadge = getStatusBadge(member.status);
                 const isCurrentUser = member.userId === 'u1';
                 return (
-                  <Card key={member.id} className={cn('transition-colors', isCurrentUser && 'ring-2 ring-primary-500/50')}>
+                  <Card key={member.id} className={cn('card-hover border-border/60 rounded-2xl animate-fade-in-up', `animate-delay-${(idx % 5) * 100}`, isCurrentUser && 'ring-2 ring-primary-500/50')}>
                     <CardContent className="p-6">
                       <div className="flex items-center gap-4">
-                        <Avatar className="h-12 w-12"><AvatarImage src={member.avatar} alt={member.name} /><AvatarFallback className="text-lg">{member.name.split(' ').map(n => n[0]).join('')}</AvatarFallback></Avatar>
+                        <div className="relative">
+                          <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center text-lg font-semibold text-muted-foreground">{member.name.split(' ').map(n => n[0]).join('')}</div>
+                          <span className={cn(
+                            'absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-background',
+                            member.status === 'active' && 'bg-green-500',
+                            member.status === 'away' && 'bg-yellow-500',
+                            member.status === 'inactive' && 'bg-gray-400'
+                          )} />
+                        </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <h4 className="font-semibold">{member.name} {isCurrentUser && <Badge variant="secondary" className="text-xs">You</Badge>}</h4>
-                            <Badge variant={roleBadge.variant}>{roleBadge.icon}{member.role}</Badge>
-                            <Badge variant={statusBadge.variant as any}>{member.status}</Badge>
+                            <h4 className="font-semibold">{member.name} {isCurrentUser && <Badge variant="secondary" className="chip text-xs">You</Badge>}</h4>
+                            <Badge variant={roleBadge.variant} className="chip">{roleBadge.icon}{member.role}</Badge>
+                            <Badge variant={statusBadge.variant as any} className="chip">{member.status}</Badge>
                           </div>
                           <p className="text-sm text-muted-foreground">{member.email}</p>
                           <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-muted-foreground">
@@ -155,7 +163,7 @@ export default function Team() {
                           </div>
                         </div>
                         <DropdownMenu>
-                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
+                          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 rounded-xl"><MoreVertical className="w-4 h-4" /></Button></DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Member Actions</DropdownMenuLabel>
                             <DropdownMenuSeparator />
@@ -179,22 +187,22 @@ export default function Team() {
               })}
             </div>
           ) : (
-            <Card className="text-center py-12"><CardContent><User className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No members found</h3><p className="text-muted-foreground mb-4">Try adjusting your filters</p></CardContent></Card>
+            <Card className="text-center py-12 rounded-2xl border-border/60"><CardContent><User className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No members found</h3><p className="text-muted-foreground mb-4">Try adjusting your filters</p></CardContent></Card>
           )}
         </TabsContent>
 
         <TabsContent value="invitations">
-          <Card>
+          <Card className="rounded-2xl border-border/60">
             <CardHeader className="flex flex-row items-center justify-between"><CardTitle>Pending Invitations</CardTitle></CardHeader>
             <CardContent>
               {pendingInvites.length > 0 ? (
                 <div className="space-y-4">
                   {pendingInvites.map(invite => (
-                    <div key={invite.id} className="flex items-center justify-between p-4 bg-muted/50 rounded-lg border border-border">
+                    <div key={invite.id} className="flex items-center justify-between p-4 bg-muted/50 rounded-xl border border-border/60">
                       <div>
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-medium">{invite.email}</span>
-                          <Badge variant="outline">{invite.role}</Badge>
+                          <Badge variant="outline" className="chip">{invite.role}</Badge>
                         </div>
                         <div className="flex items-center gap-4 text-sm text-muted-foreground">
                           <span>Invited by {invite.invitedBy}</span>
@@ -202,14 +210,14 @@ export default function Team() {
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={() => resendInviteMutation.mutate(invite.id)}><SendIcon className="w-4 h-4 mr-1" />Resend</Button>
-                        <Button variant="outline" size="sm" onClick={() => cancelInviteMutation.mutate(invite.id)} className="text-destructive"><X className="w-4 h-4" /></Button>
+                        <Button variant="outline" size="sm" className="rounded-xl" onClick={() => resendInviteMutation.mutate(invite.id)}><SendIcon className="w-4 h-4 mr-1" />Resend</Button>
+                        <Button variant="outline" size="sm" className="rounded-xl text-destructive" onClick={() => cancelInviteMutation.mutate(invite.id)}><X className="w-4 h-4" /></Button>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-12"><Mail className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No pending invitations</h3><p className="text-muted-foreground mb-4">Invite team members to join your workspace</p><Button onClick={() => setIsInviting(true)}><Plus className="w-4 h-4 mr-2" />Invite Member</Button></div>
+                <div className="text-center py-12"><Mail className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" /><h3 className="text-lg font-medium mb-2">No pending invitations</h3><p className="text-muted-foreground mb-4">Invite team members to join your workspace</p><Button className="rounded-xl" onClick={() => setIsInviting(true)}><Plus className="w-4 h-4 mr-2" />Invite Member</Button></div>
               )}
             </CardContent>
           </Card>

@@ -1,29 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@teamweave/db';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
 import { syncSlackIntegration, syncGmailIntegration, syncGoogleDriveIntegration, syncOutlookIntegration } from '@teamweave/sync';
+import { sanitizeError } from '@teamweave/core';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const teamId = searchParams.get('teamId') || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const teamId = session.user.defaultTeamId;
 
     if (!teamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId, userId: session.user.id } },
     });
 
     if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) {
@@ -48,7 +48,7 @@ export async function POST(
     });
 
     try {
-      const context = { teamId, integrationId: id, userId: session.user.id };
+      const context = { teamId, integrationId: id, userId: session.user.id! };
 
       switch (integration.type) {
         case 'SLACK':
@@ -74,14 +74,14 @@ export async function POST(
     } catch (error) {
       await prisma.syncJob.update({
         where: { id: syncJob.id },
-        data: { status: 'FAILED', errorMessage: String(error), completedAt: new Date() },
+        data: { status: 'FAILED', errorMessage: error instanceof Error ? error.message.slice(0, 200) : 'Sync failed', completedAt: new Date() },
       });
       throw error;
     }
 
     return NextResponse.json({ success: true, job: syncJob });
   } catch (error) {
-    console.error('POST /api/integrations/[id]/sync error:', error);
+    console.error('POST /api/integrations/[id]/sync error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

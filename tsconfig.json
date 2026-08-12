@@ -15,15 +15,16 @@
     "jsx": "preserve",
     "incremental": true,
     "plugins": [{ "name": "next" }],
+    "baseUrl": ".",
     "paths": {
-      "@teamweave/*": ["packages/*/src"],
-      "@teamweave/core": ["packages/core/src"],
-      "@teamweave/ui": ["packages/ui/src"],
-      "@teamweave/db": ["packages/db/src"],
-      "@teamweave/ai": ["packages/ai/src"],
-      "@teamweave/sync": ["packages/sync/src"],
-      "@teamweave/auth": ["packages/auth/src"],
-      "@teamweave/billing": ["packages/billing/src"]
+      "@teamweave/*": ["./packages/*/src"],
+      "@teamweave/core": ["./packages/core/src"],
+      "@teamweave/ui": ["./packages/ui/src"],
+      "@teamweave/db": ["./packages/db/src"],
+      "@teamweave/ai": ["./packages/ai/src"],
+      "@teamweave/sync": ["./packages/sync/src"],
+      "@teamweave/auth": ["./packages/auth/src"],
+      "@teamweave/billing": ["./packages/billing/src"]
     }
   },
   "exclude": ["node_modules", "dist", "build"]

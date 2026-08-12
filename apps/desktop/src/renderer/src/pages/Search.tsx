@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Filter, X, Loader2, Clock, MessageSquare, Mail, FileText, Users, Download, Share2, Flag, MoreVertical, Brain, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from './ui/button';
-import { Input } from './ui/input';
-import { Card, CardContent } from './ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from './ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
-import { Badge } from './ui/badge';
-import { cn, formatRelativeTime, truncate } from '../lib/utils';
+import { Search, SlidersHorizontal, X, Loader2, Clock, MessageSquare, Mail, FileText, Users, Download, Share2, Flag, MoreVertical, Brain, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { cn, formatRelativeTime, truncate } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 
 const types = ['MESSAGE', 'EMAIL', 'DOCUMENT', 'FILE', 'TASK', 'EVENT', 'NOTE', 'MEETING', 'DECISION', 'CONTACT'];
@@ -34,17 +34,17 @@ const mockResults = [
 ];
 
 export default function SearchPage() {
-  const [query, setQuery, setQuery] = useState('');
+  const [query, setQuery] = useState('');
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
 
-  const { data: results } = useQuery({
+  const { data: results, isLoading } = useQuery({
     queryKey: ['search', query, selectedTypes],
     queryFn: async () => {
       if (!query.trim()) return [];
       await new Promise(r => setTimeout(r, 500));
       return mockResults.filter(r => 
-        r.content.toLowerCase().includes(query.toLowerCase()) ||
-        r.title.toLowerCase().includes(query.toLowerCase()) &&
+        (r.content.toLowerCase().includes(query.toLowerCase()) ||
+        r.title.toLowerCase().includes(query.toLowerCase())) &&
         (selectedTypes.length === 0 || selectedTypes.includes(r.type))
       );
     },
@@ -69,7 +69,7 @@ export default function SearchPage() {
         </div>
       </div>
 
-      <Card>
+      <Card className="border-border/60 rounded-2xl">
         <CardContent className="p-6">
           <div className="space-y-4">
             <div className="relative">
@@ -79,7 +79,7 @@ export default function SearchPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search memories... (try: 'Q4 budget decision', 'API auth', 'Sarah contract')"
-                className="w-full pl-11 pr-4 py-3 bg-muted border border-border rounded-lg text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                className="w-full pl-11 pr-4 py-3 bg-muted border border-border/60 rounded-xl text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                 autoFocus
               />
               {query && (
@@ -92,8 +92,8 @@ export default function SearchPage() {
             <div className="flex flex-wrap items-center gap-4">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="gap-2">
-                    <Filter className="w-4 h-4" />
+                  <Button variant="outline" className="gap-2 rounded-xl">
+                    <SlidersHorizontal className="w-4 h-4" />
                     Filter by Type
                     {selectedTypes.length > 0 && (
                       <span className="bg-primary/10 text-primary dark:bg-primary/20 text-xs px-2 py-0.5 rounded-full">
@@ -127,29 +127,31 @@ export default function SearchPage() {
 
       {query && (
         <div className="space-y-4">
-          {results && results.length > 0 ? (
-            results.map((result) => {
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : results && results.length > 0 ? (
+            results.map((result, index) => {
               const Icon = typeIcons[result.type as keyof typeof typeIcons] || FileText;
               const typeColor = typeColors[result.type] || typeColors.DEFAULT;
               return (
-                <Card key={result.id} className="hover:shadow-md transition-shadow">
+                <Card key={result.id} className="card-hover hover:-translate-y-0.5 transition-all duration-200 border-border/60 rounded-2xl animate-fade-in-up" style={{ animationDelay: `${index * 100}ms` }}>
                   <CardContent className="p-6">
                     <div className="flex gap-4">
-                      <div className={cn('w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0', typeColor)}>
+                      <div className={cn('w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 ring-1', typeColor)}>
                         <Icon className="w-6 h-6" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-start gap-2 mb-2">
                           <Link to={`/memories/${result.id}`} className="font-semibold text-lg hover:text-primary">{result.title}</Link>
-                          <span className={cn('px-2 py-0.5 rounded text-xs font-medium', typeColor)}>{result.type}</span>
-                          <span className="px-2 py-0.5 rounded text-xs font-medium bg-muted text-muted-foreground">{result.source}</span>
+                          <span className={cn('chip', typeColor)}>{result.type}</span>
+                          <span className="chip bg-muted text-muted-foreground">{result.source}</span>
                         </div>
                         <p className="text-muted-foreground mb-3 line-clamp-2">{result.excerpt}</p>
                         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                           <div className="flex items-center gap-1">
-                            <Avatar className="h-5 w-5">
-                              <AvatarFallback className="text-xs">{result.author[0]}</AvatarFallback>
-                            </Avatar>
+                            <Avatar className="h-5 w-5"><AvatarFallback className="text-[10px]">{result.author[0]}</AvatarFallback></Avatar>
                             <span>{result.author}</span>
                           </div>
                           <div className="flex items-center gap-1">
@@ -158,7 +160,7 @@ export default function SearchPage() {
                           </div>
                           <div className="flex items-center gap-1">
                             {result.tags.map(tag => (
-                              <Badge key={tag} variant="outline" className="text-xs">{tag}</Badge>
+                              <span key={tag} className="chip text-xs">{tag}</span>
                             ))}
                           </div>
                         </div>
@@ -174,7 +176,7 @@ export default function SearchPage() {
               );
             })
           ) : query ? (
-            <Card className="text-center py-12">
+            <Card className="text-center py-12 border-border/60 rounded-2xl">
               <CardContent>
                 <Search className="w-12 h-12 mx-auto text-muted-foreground/50 mb-4" />
                 <h3 className="text-lg font-medium mb-2">No results found</h3>

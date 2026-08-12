@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export interface AvatarProps extends React.HTMLDivElement {}
+export interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {}
 const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(
   ({ className, ...props }, ref) => (
     <div
@@ -27,7 +27,7 @@ const AvatarImage = React.forwardRef<HTMLImageElement, AvatarImageProps>(
 );
 AvatarImage.displayName = 'AvatarImage';
 
-export interface AvatarFallbackProps extends React.HTMLDivElement {}
+export interface AvatarFallbackProps extends React.HTMLAttributes<HTMLDivElement> {}
 const AvatarFallback = React.forwardRef<HTMLDivElement, AvatarFallbackProps>(
   ({ className, ...props }, ref) => (
     <div

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { prisma } from '@teamweave/db';
 import { verifyMicrosoftWebhook, handleOutlookNotification } from '@teamweave/sync';
+import { sanitizeError } from '@teamweave/core';
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,6 +11,11 @@ export async function POST(request: NextRequest) {
     const validationToken = headersList.get('validationtoken');
 
     if (validationToken) {
+      // Microsoft validation protocol — verify token matches expected secret
+      const verified = verifyMicrosoftWebhook(validationToken);
+      if (!verified) {
+        return new NextResponse('Unauthorized', { status: 401 });
+      }
       return new NextResponse(validationToken, { status: 200, headers: { 'Content-Type': 'text/plain' } });
     }
 
@@ -31,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error('Outlook webhook error:', error);
+    console.error('Outlook webhook error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

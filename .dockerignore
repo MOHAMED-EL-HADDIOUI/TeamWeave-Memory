@@ -1,0 +1,14 @@
+node_modules
+.next
+dist
+dist-electron
+build
+.git
+.github
+.env
+.env.*
+!.env.example
+*.log
+coverage
+.mimocode
+docs

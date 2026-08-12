@@ -1,28 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@teamweave/db';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
+import { sanitizeError } from '@teamweave/core';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const teamId = searchParams.get('teamId') || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const teamId = session.user.defaultTeamId;
 
     if (!teamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId, userId: session.user.id } },
     });
 
     if (!membership) {
@@ -43,7 +43,7 @@ export async function GET(
 
     return NextResponse.json({ memory });
   } catch (error) {
-    console.error('GET /api/memories/[id] error:', error);
+    console.error('GET /api/memories/[id] error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -53,14 +53,14 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const teamId = searchParams.get('teamId') || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const teamId = session.user.defaultTeamId;
     const body = await request.json();
     const { title, content, tags, metadata, visibility } = body;
 
@@ -69,7 +69,7 @@ export async function PATCH(
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId, userId: session.user.id } },
     });
 
     if (!membership) {
@@ -97,7 +97,7 @@ export async function PATCH(
 
     return NextResponse.json({ memory: updated });
   } catch (error) {
-    console.error('PATCH /api/memories/[id] error:', error);
+    console.error('PATCH /api/memories/[id] error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -107,21 +107,21 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const teamId = searchParams.get('teamId') || session.user.defaultTeamId;
+    // Always use session's default team, do not accept teamId from client
+    const teamId = session.user.defaultTeamId;
 
     if (!teamId) {
       return NextResponse.json({ error: 'Team ID required' }, { status: 400 });
     }
 
     const membership = await prisma.teamMember.findUnique({
-      where: { teamId_userId: { teamId, userId: session.user.id } },
+      where: { userId_teamId: { teamId, userId: session.user.id } },
     });
 
     if (!membership) {
@@ -143,7 +143,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('DELETE /api/memories/[id] error:', error);
+    console.error('DELETE /api/memories/[id] error:', sanitizeError(error));
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

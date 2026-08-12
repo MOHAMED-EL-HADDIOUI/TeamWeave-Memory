@@ -143,7 +143,6 @@ export {
   SelectContent,
   SelectScrollUpButton,
   SelectScrollDownButton,
-  SelectContent,
   SelectLabel,
   SelectItem,
   SelectSeparator,

@@ -1,19 +1,18 @@
 'use client';
 
 import { useSession } from 'next-auth/react';
-import { useQuery } from '@tanstack/react-query';
-import { Brain, Search, GitBranch, Bell, Zap, Users, TrendingUp, Clock, MessageSquare, Mail, FileText } from 'lucide-react';
+import { Brain, Search, GitBranch, Bell, Zap, Users, TrendingUp, Clock, MessageSquare, Mail, FileText, ArrowRight, Sparkles, ChevronRight, Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 
 const stats = [
-  { name: 'Total Memories', value: '12.4K', change: '+12%', icon: Brain, color: 'text-primary-500', bg: 'bg-primary-100 dark:bg-primary-900/30' },
-  { name: 'This Week', value: '342', change: '+8%', icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-100 dark:bg-green-900/30' },
-  { name: 'Active Integrations', value: '5', change: '0', icon: Zap, color: 'text-blue-500', bg: 'bg-blue-100 dark:bg-blue-900/30' },
-  { name: 'Pending Reminders', value: '7', change: '-2', icon: Clock, color: 'text-orange-500', bg: 'bg-orange-100 dark:bg-orange-900/30' },
+  { name: 'Total Memories', value: '12.4K', change: '+12%', icon: Brain, color: 'text-violet-500', bg: 'bg-violet-100 dark:bg-violet-900/30' },
+  { name: 'This Week', value: '342', change: '+8%', icon: TrendingUp, color: 'text-emerald-500', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
+  { name: 'Active Integrations', value: '5', change: '—', icon: Zap, color: 'text-blue-500', bg: 'bg-blue-100 dark:bg-blue-900/30' },
+  { name: 'Pending Reminders', value: '7', change: '-2', icon: Clock, color: 'text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30' },
 ];
 
 const recentMemories = [
@@ -24,159 +23,170 @@ const recentMemories = [
   { id: '5', type: 'MEETING', title: 'Weekly Sync Notes', source: 'Calendar', time: '1d ago', author: 'Team Lead', excerpt: 'Action items: 1. Update docs 2. Review PRs 3. Plan sprint...' },
 ];
 
-const typeIcons = {
-  MESSAGE: MessageSquare,
-  EMAIL: Mail,
-  DOCUMENT: FileText,
-  MEETING: Users,
-  TASK: Clock,
-  NOTE: FileText,
-  EVENT: Clock,
-  DECISION: TrendingUp,
-  CONTACT: Users,
-  FILE: FileText,
+const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
+  MESSAGE: MessageSquare, EMAIL: Mail, DOCUMENT: FileText, MEETING: Users,
+  TASK: Clock, NOTE: FileText, EVENT: Clock, DECISION: TrendingUp, CONTACT: Users, FILE: FileText,
 };
+
+function getTypeStyle(type: string) {
+  const styles: Record<string, string> = {
+    MESSAGE: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 ring-purple-500/20',
+    EMAIL: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 ring-red-500/20',
+    DOCUMENT: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 ring-blue-500/20',
+    MEETING: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 ring-emerald-500/20',
+  };
+  return styles[type] || 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300';
+}
 
 export default function DashboardPage() {
   const { data: session } = useSession();
+  const firstName = session?.user?.name?.split(' ')[0] || 'there';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back, {session?.user?.name?.split(' ')[0]}! Here&apos;s what&apos;s happening.</p>
+        <div className="animate-fade-in-up">
+          <h1 className="text-3xl font-bold tracking-tight">Good {new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, {firstName}</h1>
+          <p className="text-muted-foreground">Here&apos;s what&apos;s happening in your workspace.</p>
         </div>
-        <div className="flex gap-2">
-          <Button asChild>
-            <Link href="/dashboard/search">Search Memories</Link>
+        <div className="flex gap-2 animate-fade-in-up animate-delay-100">
+          <Button asChild className="rounded-xl h-10">
+            <Link href="/dashboard/search">
+              <Search className="w-4 h-4 mr-2" />
+              Search
+            </Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link href="/dashboard/memories/new">Add Memory</Link>
+          <Button variant="outline" className="rounded-xl h-10" asChild>
+            <Link href="/dashboard/memories">
+              <Plus className="w-4 h-4 mr-2" />
+              New Memory
+            </Link>
           </Button>
         </div>
       </div>
 
+      {/* Stats Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Card key={stat.name}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{stat.name}</CardTitle>
-              <div className={cn(stat.bg, 'p-2 rounded-lg')}>
-                <stat.icon className={cn('h-4 w-4', stat.color)} />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
-              <p className={cn('text-xs text-muted-foreground', stat.change.startsWith('+') ? 'text-green-500' : stat.change.startsWith('-') ? 'text-red-500' : '')}>
-                {stat.change} vs last week
-              </p>
-            </CardContent>
-          </Card>
+        {stats.map((stat, i) => (
+          <div key={stat.name} className="animate-fade-in-up" style={{ animationDelay: `${(i + 1) * 80}ms` }}>
+            <Card className="card-hover border-border/60">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">{stat.name}</CardTitle>
+                <div className={cn(stat.bg, 'p-2 rounded-xl')}>
+                  <stat.icon className={cn('h-4 w-4', stat.color)} />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{stat.value}</div>
+                <p className={cn(
+                  'text-xs flex items-center gap-1 mt-0.5',
+                  stat.change.startsWith('+') ? 'text-emerald-500' : stat.change.startsWith('-') ? 'text-red-500' : 'text-muted-foreground'
+                )}>
+                  <TrendingUp className="w-3 h-3" />
+                  {stat.change} vs last week
+                </p>
+              </CardContent>
+            </Card>
+          </div>
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="md:col-span-4 lg:col-span-4">
-          <CardHeader>
-            <CardTitle>Recent Memories</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="divide-y divide-border">
-              {recentMemories.map((memory) => {
-                const Icon = typeIcons[memory.type as keyof typeof typeIcons] || FileText;
-                return (
-                  <Link key={memory.id} href={`/dashboard/memories/${memory.id}`} className="flex items-start gap-4 p-4 hover:bg-muted/50 transition-colors">
-                    <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0', getTypeColor(memory.type))}>
-                      <Icon className="w-5 h-5 text-white" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="font-medium truncate">{memory.title}</h4>
-                        <span className="text-xs text-muted-foreground">{memory.source}</span>
+      {/* Main Content Grid */}
+      <div className="grid gap-6 lg:grid-cols-7">
+        {/* Recent Memories */}
+        <div className="lg:col-span-4 animate-fade-in-up animate-delay-200">
+          <Card className="border-border/60 overflow-hidden">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border/50 pb-4">
+              <CardTitle className="text-lg">Recent Memories</CardTitle>
+              <Button variant="ghost" size="sm" className="text-muted-foreground gap-1" asChild>
+                <Link href="/dashboard/memories">
+                  View all <ChevronRight className="w-3 h-3" />
+                </Link>
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              <div className="divide-y divide-border/50">
+                {recentMemories.map((memory, i) => {
+                  const Icon = typeIcons[memory.type] || FileText;
+                  return (
+                    <Link
+                      key={memory.id}
+                      href={`/dashboard/memories/${memory.id}`}
+                      className="flex items-start gap-4 p-4 hover:bg-muted/50 transition-all duration-150 group"
+                    >
+                      <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ring-1', getTypeStyle(memory.type))}>
+                        <Icon className="w-5 h-5" />
                       </div>
-                      <p className="text-sm text-muted-foreground truncate">{memory.excerpt}</p>
-                      <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                        <Avatar className="h-5 w-5">
-                          <AvatarFallback className="text-xs">{memory.author[0]}</AvatarFallback>
-                        </Avatar>
-                        <span>{memory.author} • {memory.time}</div>                    </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <h4 className="font-medium text-sm truncate group-hover:text-primary transition-colors">{memory.title}</h4>
+                          <span className="text-xs text-muted-foreground flex-shrink-0">{memory.source}</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">{memory.excerpt}</p>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <Avatar className="h-5 w-5">
+                            <AvatarFallback className="text-[10px]">{memory.author[0]}</AvatarFallback>
+                          </Avatar>
+                          <span className="text-xs text-muted-foreground">{memory.author} · {memory.time}</span>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-muted-foreground/0 group-hover:text-muted-foreground/50 transition-all flex-shrink-0 mt-2" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Quick Actions & Topics */}
+        <div className="lg:col-span-3 space-y-6">
+          {/* Quick Actions */}
+          <Card className="border-border/60 animate-fade-in-up animate-delay-300">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Quick Actions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {[
+                { href: '/dashboard/integrations', label: 'Connect Slack', icon: MessageSquare, color: 'text-purple-500', bg: 'bg-purple-100 dark:bg-purple-900/30' },
+                { href: '/dashboard/integrations', label: 'Connect Gmail', icon: Mail, color: 'text-red-500', bg: 'bg-red-100 dark:bg-red-900/30' },
+                { href: '/dashboard/memories', label: 'Create Memory', icon: Brain, color: 'text-primary', bg: 'bg-primary/10' },
+                { href: '/dashboard/reminders', label: 'Set Reminder', icon: Clock, color: 'text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30' },
+                { href: '/dashboard/team', label: 'Invite Team Members', icon: Users, color: 'text-emerald-500', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
+              ].map((action) => (
+                <Button variant="ghost" className="w-full justify-start gap-3 h-11 rounded-xl hover:bg-muted/50" asChild key={action.label}>
+                  <Link href={action.href}>
+                    <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center', action.bg)}>
+                      <action.icon className={cn('w-4 h-4', action.color)} />
+                    </div>
+                    {action.label}
                   </Link>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="md:col-span-2 lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/integrations/new?type=slack">
-                <MessageSquare className="w-4 h-4 text-purple-500" />
-                Connect Slack
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/integrations/new?type=gmail">
-                <Mail className="w-4 h-4 text-red-500" />
-                Connect Gmail
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/integrations/new?type=drive">
-                <FileText className="w-4 h-4 text-blue-500" />
-                Connect Google Drive
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/memories/new">
-                <Brain className="w-4 h-4 text-primary-500" />
-                Create Memory
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/reminders/new">
-                <Clock className="w-4 h-4 text-orange-500" />
-                Set Reminder
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start gap-3" asChild>
-              <Link href="/dashboard/team/invite">
-                <Users className="w-4 h-4 text-green-500" />
-                Invite Team Members
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Top Topics This Week</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap gap-2">
-              {['API Design', 'Q4 Planning', 'Bug Fixes', 'Client Onboarding', 'Security Audit', 'Performance', 'Documentation', 'Testing'].map((topic) => (
-                <span key={topic} className="px-3 py-1 bg-muted rounded-full text-sm font-medium">
-                  {topic}
-                </span>
+                </Button>
               ))}
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+
+          {/* Top Topics */}
+          <Card className="border-border/60 animate-fade-in-up animate-delay-400">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-primary" />
+                Trending Topics
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {['API Design', 'Q4 Planning', 'Bug Fixes', 'Client Onboarding', 'Security Audit', 'Performance', 'Documentation', 'Testing'].map((topic) => (
+                  <span key={topic} className="inline-flex items-center px-3 py-1.5 rounded-xl bg-muted/50 border border-border/50 text-sm font-medium hover:bg-accent transition-colors cursor-pointer">
+                    {topic}
+                  </span>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
-}
-
-function getTypeColor(type: string) {
-  switch (type) {
-    case 'MESSAGE': return 'bg-purple-100 dark:bg-purple-900/30';
-    case 'EMAIL': return 'bg-red-100 dark:bg-red-900/30';
-    case 'DOCUMENT': return 'bg-blue-100 dark:bg-blue-900/30';
-    case 'MEETING': return 'bg-green-100 dark:bg-green-900/30';
-    default: return 'bg-gray-100 dark:bg-gray-800';
-  }
 }

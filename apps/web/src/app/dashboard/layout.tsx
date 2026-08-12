@@ -2,12 +2,12 @@
 
 import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState, useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, Search, GitBranch, Bell, Settings, Users, Shield,
-  LogOut, Menu, X, ChevronDown, Brain, Zap, Lock
+  LogOut, Menu, X, ChevronDown, Brain, Zap, Lock, Database
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { name: 'Memories', href: '/dashboard/memories', icon: Database },
   { name: 'Search', href: '/dashboard/search', icon: Search },
   { name: 'Knowledge Graph', href: '/dashboard/graph', icon: GitBranch },
   { name: 'Reminders', href: '/dashboard/reminders', icon: Bell },
@@ -28,7 +29,22 @@ const navigation = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Cmd+K keyboard shortcut
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        router.push('/dashboard/search');
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [router]);
 
   if (status === 'loading') return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   if (status === 'unauthenticated') return null;
@@ -38,6 +54,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <TooltipProvider>
       <div className="min-h-screen bg-background">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:p-4 focus:bg-background focus:border focus:border-border"
+        >
+          Skip to main content
+        </a>
         <aside
           className={cn(
             'fixed inset-y-0 left-0 z-50 w-64 bg-background border-r border-border transform transition-transform duration-300 lg:translate-x-0',
@@ -124,9 +146,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
 
               <div className="flex items-center gap-2 lg:gap-4">
-                <Button variant="ghost" size="icon" className="relative">
+                <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
                   <Bell className="w-5 h-5" />
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">3</span>
                 </Button>
 
                 <DropdownMenu>

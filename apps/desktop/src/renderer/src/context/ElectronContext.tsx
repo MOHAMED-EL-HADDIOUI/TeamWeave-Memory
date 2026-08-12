@@ -8,9 +8,9 @@ interface ElectronAPI {
     clear: () => Promise<void>;
   };
   dialog: {
-    showOpenDialog: (options: Electron.OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
-    showSaveDialog: (options: Electron.SaveDialogOptions) => Promise<Electron.SaveDialogReturnValue>;
-    showMessageBox: (options: Electron.MessageBoxOptions) => Promise<Electron.MessageBoxReturnValue>;
+    showOpenDialog: (options: any) => Promise<any>;
+    showSaveDialog: (options: any) => Promise<any>;
+    showMessageBox: (options: any) => Promise<any>;
   };
   shell: {
     openExternal: (url: string) => Promise<void>;
@@ -30,7 +30,7 @@ interface ElectronAPI {
     isMaximized: () => Promise<boolean>;
   };
   notifications: {
-    show: (title: string, body: string, options?: Electron.NotificationConstructorOptions) => Promise<void>;
+    show: (title: string, body: string, options?: any) => Promise<void>;
   };
   on: (channel: string, callback: (...args: unknown[]) => void) => void;
   off: (channel: string, callback: (...args: unknown[]) => void) => void;

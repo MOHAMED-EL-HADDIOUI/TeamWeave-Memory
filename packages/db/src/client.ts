@@ -1,17 +1,14 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Prisma } from '@prisma/client';
 
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
 
 export const prisma = globalForPrisma.prisma || new PrismaClient({
-  log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
-  datasources: {
-    db: {
-      url: process.env.DATABASE_URL,
-    },
-  },
+  log: ['error', 'warn'],
 });
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+
+export type PrismaTransactionClient = Prisma.TransactionClient;
 
 export async function setTeamContext(teamId: string): Promise<void> {
   await prisma.$executeRaw`SET LOCAL "app.current_team_id" = ${teamId}`;
@@ -39,19 +36,13 @@ export async function withTeamContext<T>(
 export async function executeWithTeam<T>(
   teamId: string,
   userId: string,
-  queries: (client: PrismaClient) => Promise<T>
+  queries: (client: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
-  const client = prisma.$extends({
-    query: {
-      $allModels: {
-        async $allOperations({ args, query }) {
-          return query(args);
-        },
-      },
-    },
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET LOCAL "app.current_team_id" = ${teamId}`;
+    await tx.$executeRaw`SET LOCAL "app.current_user_id" = ${userId}`;
+    return queries(tx);
   });
-
-  return withTeamContext(teamId, userId, () => queries(client as PrismaClient));
 }
 
 export default prisma;

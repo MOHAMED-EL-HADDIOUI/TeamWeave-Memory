@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@teamweave/db": ["../../packages/db/src"],
+      "@teamweave/auth": ["../../packages/auth/src"],
+      "@teamweave/ai": ["../../packages/ai/src"],
+      "@teamweave/sync": ["../../packages/sync/src"],
+      "@teamweave/billing": ["../../packages/billing/src"],
+      "@teamweave/core": ["../../packages/core/src"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
